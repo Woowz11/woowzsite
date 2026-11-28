@@ -64,7 +64,10 @@ const __A_IDK = " (я не помню точно)"
 
 // ADD_AI("ERROR.png", -1)
 
-ADD_AI("pavelbacteria", -1)
+ADD_AI("pavelson_room_and_pavel_brawl.jpg", -1)
+ADD_AI("pavelson_room_and_pavel_angry.jpg", -1)
+ADD_AI("pavelson_room.jpg", -1)
+ADD_AI("pavelbacteria.png", -1)
 ADD_AI("pavel_putin.png", -1)
 ADD_AI("idk.png", -1)
 ADD_AI("pavelfan_death.png", -1)

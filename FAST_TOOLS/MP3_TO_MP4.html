@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>MP3 → MP4 (визуализация аудиодорожки)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{--bg:#0f1218;--card:#181d27;--line:#2a3140;--txt:#e6e9ef;--mut:#8b94a7;--acc:#4f8cff;--ok:#2ecc71;--err:#ff5c5c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+  .wrap{max-width:980px;margin:0 auto;padding:24px 16px 60px}
+  h1{font-size:24px;margin:0 0 4px}
+  .sub{color:var(--mut);margin-bottom:20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  .card h2{font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+  label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+  input[type=text],select,input[type=number]{width:100%;padding:8px 10px;background:#0f131b;color:var(--txt);border:1px solid var(--line);border-radius:8px;font:inherit}
+  input[type=color]{width:100%;height:37px;padding:2px;background:#0f131b;border:1px solid var(--line);border-radius:8px}
+  input[type=range]{width:100%}
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:26px;text-align:center;color:var(--mut);cursor:pointer;transition:.15s}
+  .drop.over,.drop:hover{border-color:var(--acc);color:var(--txt)}
+  .drop b{color:var(--txt)}
+  button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.sec{background:#2a3140}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .bar{height:12px;background:#0f131b;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:10px 0 6px}
+  .bar>div{height:100%;width:0;background:linear-gradient(90deg,var(--acc),#7b5cff);transition:width .2s}
+  #log{background:#0b0e14;border:1px solid var(--line);border-radius:8px;height:150px;overflow:auto;padding:8px;font:12px/1.4 Consolas,monospace;color:#9fb0c8;white-space:pre-wrap}
+  video,canvas{max-width:100%;border-radius:10px;background:#000;display:block}
+  .hint{font-size:12px;color:var(--mut);margin-top:6px}
+  .hide{display:none!important}
+  .tabs{display:flex;gap:8px;margin-bottom:12px}
+  .tabs button{background:#2a3140}
+  .tabs button.on{background:var(--acc)}
+  a.dl{display:inline-block;background:var(--ok);color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600}
+  code{background:#0f131b;padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎧 MP3 → MP4</h1>
+  <div class="sub">Рендер аудиодорожки (волна / спектр) в видео. Всё выполняется локально в браузере.</div>
+
+  <!-- Файлы -->
+  <div class="card">
+    <h2>1. Файлы</h2>
+    <div class="drop" id="drop">
+      <div id="dropText">Перетащите <b>MP3</b> сюда или нажмите для выбора</div>
+      <input type="file" id="audioFile" accept="audio/*,.mp3" class="hide">
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <div>
+        <label>Обложка / фон (необязательно)</label>
+        <input type="file" id="coverFile" accept="image/*">
+      </div>
+    </div>
+  </div>
+
+  <!-- Режим -->
+  <div class="card">
+    <h2>2. Режим рендера</h2>
+    <div class="tabs">
+      <button id="tabFF" class="on">ffmpeg.wasm (H.264/AAC MP4)</button>
+      <button id="tabNative">Браузер (MediaRecorder)</button>
+    </div>
+
+    <div id="ffBox">
+      <div class="grid">
+        <div style="grid-column:1/-1">
+          <label>Папка/URL с <code>ffmpeg.js</code> и воркером <code>814.ffmpeg.js</code> (@ffmpeg/ffmpeg, umd)</label>
+          <input type="text" id="ffBase" value="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd">
+        </div>
+        <div style="grid-column:1/-1">
+          <label>Папка/URL с <code>ffmpeg-core.js</code> и <code>ffmpeg-core.wasm</code> (@ffmpeg/core, umd)</label>
+          <input type="text" id="ffCore" value="https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd">
+        </div>
+      </div>
+      <div class="hint">
+        Для локальных файлов положите их в папку, например <code>./ffmpeg/</code>, и откройте страницу через
+        локальный сервер (<code>python -m http.server</code> в папке с html), т.к. браузер не даёт читать <code>file://</code> через fetch.
+        Имя воркера можно изменить ниже, если у вашей версии оно другое.
+      </div>
+      <div class="grid" style="margin-top:10px">
+        <div>
+          <label>Имя файла воркера</label>
+          <input type="text" id="ffWorker" value="814.ffmpeg.js">
+        </div>
+      </div>
+    </div>
+
+    <div id="natBox" class="hide">
+      <div class="hint">Рендер идёт в реальном времени (длительность = длина трека). Не сворачивайте вкладку. Формат MP4 зависит от браузера, иначе будет WebM.</div>
+    </div>
+  </div>
+
+  <!-- Настройки -->
+  <div class="card">
+    <h2>3. Настройки видео</h2>
+    <div class="grid">
+      <div>
+        <label>Стиль визуализации</label>
+        <select id="style"></select>
+      </div>
+      <div>
+        <label>Разрешение</label>
+        <select id="res">
+          <option value="640x360">640×360</option>
+          <option value="854x480" selected>854×480</option>
+          <option value="1280x720">1280×720</option>
+          <option value="1920x1080">1920×1080</option>
+        </select>
+      </div>
+      <div>
+        <label>FPS</label>
+        <select id="fps">
+          <option>15</option><option selected>25</option><option>30</option>
+        </select>
+      </div>
+      <div>
+        <label>Цвет визуализации</label>
+        <input type="color" id="color" value="#4fd1ff">
+      </div>
+      <div>
+        <label>Цвет фона (без обложки)</label>
+        <input type="color" id="bgcolor" value="#0b0e14">
+      </div>
+      <div class="ffOnly">
+        <label>Качество (CRF: меньше = лучше) — <span id="crfv">26</span></label>
+        <input type="range" id="crf" min="18" max="35" value="26">
+      </div>
+    </div>
+  </div>
+
+  <!-- Запуск -->
+  <div class="card">
+    <h2>4. Рендер</h2>
+    <div class="row">
+      <button id="go" disabled>Конвертировать</button>
+      <button id="cancel" class="sec" disabled>Отмена</button>
+      <span id="status" style="color:var(--mut)">Выберите MP3</span>
+    </div>
+    <div class="bar"><div id="prog"></div></div>
+    <div id="pct" class="hint">0%</div>
+    <div id="log"></div>
+  </div>
+
+  <div class="card" id="outCard" style="display:none">
+    <h2>Результат</h2>
+    <video id="outVideo" controls></video>
+    <div class="row" style="margin-top:12px">
+      <a id="dl" class="dl" download="output.mp4">⬇ Скачать</a>
+      <span id="outInfo" class="hint"></span>
+    </div>
+  </div>
+
+  <div class="card" id="prevCard" style="display:none">
+    <h2>Предпросмотр рендера</h2>
+    <canvas id="cv"></canvas>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let mode = 'ff';            // 'ff' | 'native'
+let audioFile = null, coverFile = null, audioDuration = 0;
+let ffmpeg = null, ffKey = '';
+let cancelled = false, nativeStop = null;
+
+/* ---------- UI ---------- */
+const styles = {
+  ff: [['wave','Волна (showwaves)'],['bars','Частотные столбцы (showfreqs)'],['spectrum','Спектрограмма (showspectrum)'],['vector','Векторскоп (avectorscope)']],
+  native: [['bars','Столбцы спектра'],['wave','Осциллограмма'],['circle','Круговой спектр']]
+};
+function fillStyles(){
+  $('style').innerHTML = styles[mode].map(s=>`<option value="${s[0]}">${s[1]}</option>`).join('');
+  document.querySelectorAll('.ffOnly').forEach(e=>e.classList.toggle('hide',mode!=='ff'));
+}
+function setMode(m){
+  mode=m;
+  $('tabFF').classList.toggle('on',m==='ff');
+  $('tabNative').classList.toggle('on',m==='native');
+  $('ffBox').classList.toggle('hide',m!=='ff');
+  $('natBox').classList.toggle('hide',m!=='native');
+  fillStyles();
+}
+$('tabFF').onclick=()=>setMode('ff');
+$('tabNative').onclick=()=>setMode('native');
+$('crf').oninput=e=>$('crfv').textContent=e.target.value;
+fillStyles();
+
+const log = t => { const l=$('log'); l.textContent+=t+'\n'; l.scrollTop=l.scrollHeight; };
+const setProg = r => { r=Math.max(0,Math.min(1,r||0)); $('prog').style.width=(r*100)+'%'; $('pct').textContent=(r*100).toFixed(1)+'%'; };
+const setStatus = t => $('status').textContent=t;
+
+/* ---------- Выбор файлов ---------- */
+const drop=$('drop');
+drop.onclick=()=>$('audioFile').click();
+['dragenter','dragover'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',ev=>{ if(ev.dataTransfer.files[0]) setAudio(ev.dataTransfer.files[0]); });
+$('audioFile').onchange=e=>{ if(e.target.files[0]) setAudio(e.target.files[0]); };
+$('coverFile').onchange=e=>{ coverFile=e.target.files[0]||null; };
+
+function setAudio(f){
+  audioFile=f;
+  $('dropText').innerHTML=`<b>${f.name}</b> (${(f.size/1048576).toFixed(2)} МБ)`;
+  const a=new Audio(); a.preload='metadata';
+  a.src=URL.createObjectURL(f);
+  a.onloadedmetadata=()=>{
+    audioDuration=a.duration;
+    setStatus(`Длительность: ${fmt(audioDuration)}`);
+    $('go').disabled=false;
+  };
+  a.onerror=()=>{ audioDuration=0; setStatus('Не удалось прочитать длительность'); $('go').disabled=false; };
+}
+const fmt = s => { s=Math.round(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+const hex = c => '0x'+c.slice(1);
+
+/* ---------- Запуск ---------- */
+$('go').onclick = async ()=>{
+  if(!audioFile) return;
+  cancelled=false;
+  $('go').disabled=true; $('cancel').disabled=false;
+  $('outCard').style.display='none';
+  $('log').textContent=''; setProg(0);
+  try{
+    if(mode==='ff') await renderFF(); else await renderNative();
+  }catch(e){
+    if(!cancelled){ log('ОШИБКА: '+(e.message||e)); setStatus('Ошибка'); }
+    else setStatus('Отменено');
+  }
+  $('go').disabled=false; $('cancel').disabled=true;
+};
+$('cancel').onclick=()=>{
+  cancelled=true;
+  if(mode==='native' && nativeStop) nativeStop();
+  if(mode==='ff' && ffmpeg){ try{ffmpeg.terminate();}catch(e){} ffmpeg=null; ffKey=''; }
+  log('Отмена...');
+};
+
+function showResult(blob, ext){
+  const url=URL.createObjectURL(blob);
+  $('outVideo').src=url;
+  const dl=$('dl'); dl.href=url;
+  dl.download=audioFile.name.replace(/\.[^.]+$/,'')+'.'+ext;
+  $('outInfo').textContent=`${(blob.size/1048576).toFixed(2)} МБ · .${ext}`;
+  $('outCard').style.display='block';
+  $('outCard').scrollIntoView({behavior:'smooth'});
+}
+
+/* ===================== ffmpeg.wasm ===================== */
+const loadScript = url => new Promise((res,rej)=>{
+  const s=document.createElement('script'); s.src=url; s.onload=res;
+  s.onerror=()=>rej(new Error('Не удалось загрузить скрипт: '+url)); document.head.appendChild(s);
+});
+const toBlobURL = async (url,type)=>{
+  const r=await fetch(url); if(!r.ok) throw new Error(`HTTP ${r.status} для ${url}`);
+  return URL.createObjectURL(new Blob([await r.arrayBuffer()],{type}));
+};
+const trim = s => s.trim().replace(/\/+$/,'');
+
+async function getFFmpeg(){
+  const base=trim($('ffBase').value), core=trim($('ffCore').value), worker=$('ffWorker').value.trim();
+  const key=[base,core,worker].join('|');
+  if(ffmpeg && ffKey===key) return ffmpeg;
+  if(ffmpeg){ try{ffmpeg.terminate()}catch(e){} ffmpeg=null; }
+
+  setStatus('Загрузка ffmpeg…');
+  log('Загружаю ffmpeg: '+base);
+  if(!window.FFmpegWASM) await loadScript(base+'/ffmpeg.js');
+  if(!window.FFmpegWASM) throw new Error('FFmpegWASM не найден после загрузки ffmpeg.js');
+
+  const ff=new FFmpegWASM.FFmpeg();
+  ff.on('log',({message})=>log(message));
+  ff.on('progress',({progress})=>{ if(progress>=0 && progress<=1) setProg(progress); });
+
+  log('Загружаю core (wasm ~30 МБ)…');
+  const [coreURL,wasmURL,classWorkerURL]=await Promise.all([
+    toBlobURL(core+'/ffmpeg-core.js','text/javascript'),
+    toBlobURL(core+'/ffmpeg-core.wasm','application/wasm'),
+    toBlobURL(base+'/'+worker,'text/javascript')
+  ]);
+  await ff.load({coreURL,wasmURL,classWorkerURL});
+  log('ffmpeg готов.');
+  ffmpeg=ff; ffKey=key;
+  return ff;
+}
+
+function buildVis(style,W,H,fps,color){
+  const c=hex(color);
+  switch(style){
+    case 'bars':     return `showfreqs=s=${W}x${H}:mode=bar:fscale=log:ascale=sqrt:rate=${fps}:colors=${c}`;
+    case 'spectrum': return `showspectrum=s=${W}x${H}:slide=scroll:color=intensity:scale=cbrt:fps=${fps}`;
+    case 'vector':   return `avectorscope=s=${W}x${H}:rate=${fps}:zoom=1.5:draw=line:rc=${parseInt(color.slice(1,3),16)}:gc=${parseInt(color.slice(3,5),16)}:bc=${parseInt(color.slice(5,7),16)}`;
+    default:         return `showwaves=s=${W}x${H}:mode=cline:rate=${fps}:colors=${c}`;
+  }
+}
+
+async function renderFF(){
+  const ff=await getFFmpeg();
+  const [W,H]=$('res').value.split('x').map(Number);
+  const fps=+$('fps').value, crf=$('crf').value;
+  const vis=buildVis($('style').value,W,H,fps,$('color').value);
+
+  setStatus('Подготовка файлов…');
+  await ff.writeFile('in.mp3', new Uint8Array(await audioFile.arrayBuffer()));
+
+  const args=['-i','in.mp3'];
+  let filter;
+  const dur = audioDuration>0 ? ['-t',String(audioDuration.toFixed(3))] : [];
+  if(coverFile){
+    await ff.writeFile('cover.img', new Uint8Array(await coverFile.arrayBuffer()));
+    args.push('-loop','1','-framerate',String(fps),'-i','cover.img');
+    filter=`[1:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},eq=brightness=-0.2,format=yuv420p[bg];`+
+           `[0:a]${vis},format=yuv420p[wv];`+
+           `[bg][wv]blend=all_mode=addition:shortest=1,format=yuv420p[v]`;
+  }else{
+    // фон выбранного цвета: волна рисуется на чёрном, складываем с цветным фоном
+    filter=`color=c=${hex($('bgcolor').value)}:s=${W}x${H}:r=${fps},format=yuv420p[bg];`+
+           `[0:a]${vis},format=yuv420p[wv];`+
+           `[bg][wv]blend=all_mode=addition:shortest=1,format=yuv420p[v]`;
+  }
+  args.push('-filter_complex',filter,'-map','[v]','-map','0:a',
+    ...dur,'-r',String(fps),
+    '-c:v','libx264','-preset','ultrafast','-crf',crf,'-pix_fmt','yuv420p',
+    '-c:a','aac','-b:a','192k','-shortest','-movflags','+faststart','-y','out.mp4');
+
+  log('ffmpeg '+args.join(' '));
+  setStatus('Рендер…');
+  const t0=performance.now();
+  const code=await ff.exec(args);
+  if(cancelled) throw new Error('cancelled');
+  if(code!==0) throw new Error('ffmpeg завершился с кодом '+code+' (см. лог)');
+
+  const data=await ff.readFile('out.mp4');
+  try{ await ff.deleteFile('in.mp3'); await ff.deleteFile('out.mp4'); if(coverFile) await ff.deleteFile('cover.img'); }catch(e){}
+  setProg(1);
+  setStatus(`Готово за ${((performance.now()-t0)/1000).toFixed(1)} с`);
+  showResult(new Blob([data.buffer],{type:'video/mp4'}),'mp4');
+}
+
+/* ===================== Нативный режим ===================== */
+async function renderNative(){
+  const [W,H]=$('res').value.split('x').map(Number);
+  const fps=+$('fps').value, style=$('style').value;
+  const color=$('color').value, bgc=$('bgcolor').value;
+
+  const cv=$('cv'); cv.width=W; cv.height=H;
+  $('prevCard').style.display='block';
+  const g=cv.getContext('2d');
+
+  let img=null;
+  if(coverFile){
+    img=new Image(); img.src=URL.createObjectURL(coverFile);
+    await img.decode();
+  }
+
+  setStatus('Декодирование аудио…');
+  const ac=new (window.AudioContext||window.webkitAudioContext)();
+  const buf=await ac.decodeAudioData(await audioFile.arrayBuffer());
+  const analyser=ac.createAnalyser(); analyser.fftSize=2048; analyser.smoothingTimeConstant=0.78;
+  const src=ac.createBufferSource(); src.buffer=buf;
+  const dest=ac.createMediaStreamDestination();
+  src.connect(analyser); analyser.connect(dest);
+
+  const mimes=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4',
+               'video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  const mime=mimes.find(m=>MediaRecorder.isTypeSupported(m));
+  if(!mime) throw new Error('MediaRecorder не поддерживает нужные форматы');
+  log('Формат записи: '+mime);
+
+  const stream=new MediaStream([...cv.captureStream(fps).getVideoTracks(),...dest.stream.getAudioTracks()]);
+  const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:5_000_000,audioBitsPerSecond:192000});
+  const chunks=[]; rec.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
+
+  const freq=new Uint8Array(analyser.frequencyBinCount);
+  const wave=new Uint8Array(analyser.fftSize);
+
+  function drawBg(){
+    if(img){
+      const r=Math.max(W/img.width,H/img.height), w=img.width*r, h=img.height*r;
+      g.drawImage(img,(W-w)/2,(H-h)/2,w,h);
+      g.fillStyle='rgba(0,0,0,.45)'; g.fillRect(0,0,W,H);
+    }else{ g.fillStyle=bgc; g.fillRect(0,0,W,H); }
+  }
+  function frame(){
+    analyser.getByteFrequencyData(freq);
+    analyser.getByteTimeDomainData(wave);
+    drawBg();
+    g.fillStyle=color; g.strokeStyle=color;
+    if(style==='bars'){
+      const n=64, bw=W/n, usable=Math.floor(freq.length*0.7);
+      for(let i=0;i<n;i++){
+        const idx=Math.floor(Math.pow(i/n,1.6)*usable);
+        const v=freq[idx]/255, h=Math.max(3,v*H*0.8);
+        g.fillRect(i*bw+bw*0.15,H-h-H*0.06,bw*0.7,h);
+      }
+    }else if(style==='wave'){
+      g.lineWidth=Math.max(2,H/200); g.beginPath();
+      for(let i=0;i<wave.length;i++){
+        const x=i/wave.length*W, y=wave[i]/255*H;
+        i?g.lineTo(x,y):g.moveTo(x,y);
+      }
+      g.stroke();
+    }else{ // circle
+      const cx=W/2, cy=H/2, r0=Math.min(W,H)*0.2, n=120;
+      g.lineWidth=Math.max(2,H/180); g.lineCap='round';
+      for(let i=0;i<n;i++){
+        const v=freq[Math.floor(i/n*freq.length*0.6)]/255;
+        const a=i/n*Math.PI*2-Math.PI/2, l=v*Math.min(W,H)*0.28+2;
+        g.beginPath();
+        g.moveTo(cx+Math.cos(a)*r0,cy+Math.sin(a)*r0);
+        g.lineTo(cx+Math.cos(a)*(r0+l),cy+Math.sin(a)*(r0+l));
+        g.stroke();
+      }
+    }
+  }
+
+  return new Promise((resolve,reject)=>{
+    let raf, t0, finished=false;
+    const done=()=>{
+      if(finished) return; finished=true;
+      cancelAnimationFrame(raf);
+      setTimeout(()=>{ if(rec.state!=='inactive') rec.stop(); },250);
+    };
+    nativeStop=()=>{ try{src.stop()}catch(e){} done(); };
+    rec.onstop=()=>{
+      ac.close();
+      if(cancelled){ reject(new Error('cancelled')); return; }
+      const ext=mime.includes('mp4')?'mp4':'webm';
+      const blob=new Blob(chunks,{type:mime.split(';')[0]});
+      setProg(1); setStatus('Готово');
+      if(ext==='webm') log('Ваш браузер не умеет писать MP4 — получен WebM. Для MP4 используйте режим ffmpeg.wasm или новый Chrome/Safari.');
+      showResult(blob,ext); resolve();
+    };
+    rec.onerror=e=>reject(e.error||new Error('Ошибка MediaRecorder'));
+    src.onended=done;
+
+    ac.resume().then(()=>{
+      rec.start(500);
+      t0=ac.currentTime; src.start();
+      setStatus('Запись в реальном времени…');
+      const loop=()=>{
+        frame();
+        setProg((ac.currentTime-t0)/buf.duration);
+        if(!finished) raf=requestAnimationFrame(loop);
+      };
+      loop();
+    });
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пакетный аудио-редактор</title>
+<style>
+:root{
+  --bg:#12141a; --panel:#1b1e27; --panel2:#232733; --line:#2d3342;
+  --text:#e6e9f0; --muted:#8b93a7; --accent:#5b8cff; --accent2:#7a5bff;
+  --ok:#3ecf8e; --err:#ff5b6e; --warn:#f5b84b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+header h1{margin:0;font-size:20px}
+header span{color:var(--muted)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;padding:20px 24px;max-width:1400px;margin:0 auto}
+@media(max-width:960px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+#drop{border:2px dashed var(--line);border-radius:12px;padding:30px 20px;text-align:center;cursor:pointer;transition:.15s;background:var(--panel)}
+#drop:hover{border-color:var(--accent);background:var(--panel2)}
+#drop b{font-size:16px}
+#drop p{margin:6px 0 0;color:var(--muted)}
+#drop .links{margin-top:12px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer;transition:.12s}
+button:hover:not(:disabled){border-color:var(--accent);background:#2a3040}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff;font-weight:600}
+button.primary:hover:not(:disabled){filter:brightness(1.1);background:linear-gradient(135deg,var(--accent),var(--accent2))}
+button.danger:hover:not(:disabled){border-color:var(--err);color:var(--err)}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0;align-items:center}
+.toolbar .sp{flex:1}
+#summary{color:var(--muted)}
+#list{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 380px);min-height:120px;overflow:auto;padding-right:4px}
+.file{display:flex;gap:12px;align-items:center;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.finfo{flex:1;min-width:0}
+.fname{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fmeta{display:flex;gap:12px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.fmeta .st.ok{color:var(--ok)} .fmeta .st.err{color:var(--err)} .fmeta .st.busy{color:var(--warn)}
+.fbar{height:3px;background:var(--line);border-radius:2px;margin-top:6px;overflow:hidden;opacity:0}
+.fbar.on{opacity:1}
+.fbar i{display:block;height:100%;width:0;background:var(--accent)}
+.fbtns{display:flex;gap:6px}
+.fbtns button{padding:5px 9px;font-size:12px}
+#progWrap{display:none;margin:10px 0}
+#progWrap.on{display:block}
+#progTxt{color:var(--muted);font-size:12px;margin-bottom:4px;display:flex;justify-content:space-between}
+#prog{height:8px;background:var(--line);border-radius:5px;overflow:hidden}
+#prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .15s}
+aside{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto}
+aside .head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+aside .head h2{margin:0;font-size:16px}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+.group{padding:12px 16px;border-bottom:1px solid var(--line)}
+.group:last-child{border-bottom:0}
+.group h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.row{margin-bottom:10px}
+.row.disabled{opacity:.4;pointer-events:none}
+.row label.l{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;cursor:default}
+.row .hint{color:var(--muted);font-size:12px}
+.row .ctl{display:flex;gap:10px;align-items:center}
+input[type=range]{flex:1;accent-color:var(--accent);min-width:0}
+input[type=number],input[type=text],select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit;min-width:0}
+input[type=number]{width:78px}
+input[type=text],select{width:100%}
+label.chk{display:flex;gap:8px;align-items:center;cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+#overlay{position:fixed;inset:0;background:rgba(18,20,26,.85);display:none;align-items:center;justify-content:center;z-index:50;pointer-events:none}
+#overlay.show{display:flex}
+#overlay div{border:3px dashed var(--accent);border-radius:20px;padding:60px 80px;font-size:24px;font-weight:600}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--err);padding:10px 18px;border-radius:10px;display:none;z-index:60;max-width:90vw}
+.empty{color:var(--muted);text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎚 Пакетный аудио-редактор</h1>
+  <span>Перетащите пачку WAV / MP3 → настройте → скачайте ZIP</span>
+</header>
+
+<main>
+  <section>
+    <div id="drop">
+      <b>Перетащите сюда аудиофайлы или папки</b>
+      <p>WAV, MP3 (а также OGG, FLAC, M4A — если поддерживает браузер). Можно сразу сотни.</p>
+      <div class="links">
+        <button id="btnPick" type="button">Выбрать файлы</button>
+        <button id="btnPickDir" type="button">Выбрать папку</button>
+      </div>
+      <input id="inFiles" type="file" multiple accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aac,.opus" hidden>
+      <input id="inDir" type="file" webkitdirectory multiple hidden>
+    </div>
+
+    <div class="toolbar">
+      <button id="btnProcess" class="primary" disabled>⚙ Обработать все</button>
+      <button id="btnZip" disabled>⬇ Скачать ZIP</button>
+      <button id="btnFolder" disabled style="display:none">📁 В папку</button>
+      <button id="btnEach" disabled>⬇ По одному</button>
+      <button id="btnCancel" class="danger" style="display:none">Отмена</button>
+      <span class="sp"></span>
+      <button id="btnClear" class="danger" disabled>Очистить список</button>
+    </div>
+    <div id="summary">Список пуст</div>
+
+    <div id="progWrap"><div id="progTxt"><span id="progL"></span><span id="progR"></span></div><div id="prog"><i></i></div></div>
+
+    <div id="list" style="margin-top:10px"><div class="empty">Файлы ещё не добавлены</div></div>
+  </section>
+
+  <aside class="card">
+    <div class="head"><h2>Параметры для всех файлов</h2><button id="btnReset" type="button">Сбросить</button></div>
+    <fieldset id="settings"><div id="panel"></div></fieldset>
+  </aside>
+</main>
+
+<div id="overlay"><div>Отпустите файлы здесь</div></div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ============ утилиты ============ */
+const $ = s => document.querySelector(s);
+const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
+const fmtDur = s => { if (!s || !isFinite(s)) return '—'; s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60; return (h ? h+':'+String(m).padStart(2,'0') : m)+':'+String(x).padStart(2,'0'); };
+const fmtSize = b => b > 1048576 ? (b/1048576).toFixed(1)+' МБ' : Math.max(1,Math.round(b/1024))+' КБ';
+const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+const state = { cancel:false };
+let busy = false;
+let toastT;
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(toastT); toastT=setTimeout(()=>t.style.display='none',5000); }
+const tick = async () => { await new Promise(r => setTimeout(r)); if (state.cancel) throw new Error('cancel'); };
+function saveBlob(blob, name){
+  const u = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = u; a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 30000);
+}
+
+/* ============ схема параметров ============ */
+const SCHEMA = [
+ {group:'Громкость', items:[
+  {id:'vol', type:'range', label:'Громкость, %', min:0, max:400, step:1, def:100, hint:v=>(v>0?(20*Math.log10(v/100)).toFixed(1):'−∞')+' дБ'},
+  {id:'normalize', type:'check', label:'Нормализовать пик', def:false},
+  {id:'normPeak', type:'range', label:'Целевой пик, дБFS', min:-24, max:0, step:0.5, def:-1, dep:S=>S.normalize},
+  {id:'antiClip', type:'check', label:'Защита от клиппинга (авто-снижение громкости)', def:true},
+ ]},
+ {group:'Скорость и высота тона', items:[
+  {id:'speed', type:'range', label:'Скорость', min:0.25, max:4, step:0.01, def:1, hint:v=>'×'+(+v).toFixed(2)},
+  {id:'keepPitch', type:'check', label:'Сохранять высоту тона при смене скорости', def:true},
+  {id:'pitch', type:'range', label:'Высота тона, полутонов', min:-12, max:12, step:0.1, def:0, hint:v=>(v>0?'+':'')+(+v).toFixed(1)},
+ ]},
+ {group:'Тембр и фильтры', items:[
+  {id:'bass', type:'range', label:'Низкие частоты, дБ', min:-15, max:15, step:0.5, def:0},
+  {id:'treble', type:'range', label:'Высокие частоты, дБ', min:-15, max:15, step:0.5, def:0},
+  {id:'hp', type:'range', label:'Срез низов (HPF), Гц', min:0, max:2000, step:5, def:0, hint:v=>v>0?'':'выкл'},
+  {id:'lp', type:'range', label:'Срез верхов (LPF), Гц', min:1000, max:20000, step:100, def:20000, hint:v=>v>=20000?'выкл':''},
+ ]},
+ {group:'Стерео', items:[
+  {id:'mono', type:'check', label:'Преобразовать в моно', def:false},
+  {id:'pan', type:'range', label:'Панорама (Л ↔ П), %', min:-100, max:100, step:1, def:0},
+ ]},
+ {group:'Начало и конец', items:[
+  {id:'trim', type:'check', label:'Обрезать тишину по краям', def:false},
+  {id:'trimDb', type:'range', label:'Порог тишины, дБFS', min:-80, max:-10, step:1, def:-50, dep:S=>S.trim},
+  {id:'fadeIn', type:'range', label:'Fade in, сек', min:0, max:10, step:0.1, def:0},
+  {id:'fadeOut', type:'range', label:'Fade out, сек', min:0, max:10, step:0.1, def:0},
+  {id:'reverse', type:'check', label:'Развернуть задом наперёд', def:false},
+ ]},
+ {group:'Экспорт', items:[
+  {id:'format', type:'select', label:'Формат', def:'wav', opts:[['wav','WAV'],['mp3','MP3 (нужен интернет для кодека)']]},
+  {id:'wavBits', type:'select', label:'Разрядность WAV', def:'16', opts:[['16','16 бит'],['24','24 бита'],['32','32 бита float']], dep:S=>S.format==='wav'},
+  {id:'mp3kbps', type:'select', label:'Битрейт MP3', def:'192', opts:[['96','96 кбит/с'],['128','128 кбит/с'],['192','192 кбит/с'],['256','256 кбит/с'],['320','320 кбит/с']], dep:S=>S.format==='mp3'},
+  {id:'sr', type:'select', label:'Частота дискретизации', def:'0', opts:[['0','Как в оригинале'],['8000','8000 Гц'],['11025','11025 Гц'],['16000','16000 Гц'],['22050','22050 Гц'],['32000','32000 Гц'],['44100','44100 Гц'],['48000','48000 Гц']]},
+  {id:'suffix', type:'text', label:'Суффикс к имени файла', def:'_edit'},
+ ]},
+];
+const DEFAULTS = {}; SCHEMA.forEach(g => g.items.forEach(i => DEFAULTS[i.id] = i.def));
+const S = {...DEFAULTS};
+try { const sv = JSON.parse(localStorage.getItem('abatch.v1')||'{}'); for (const k in DEFAULTS) if (k in sv && typeof sv[k] === typeof DEFAULTS[k]) S[k] = sv[k]; } catch(e){}
+const saveSettings = () => { try { localStorage.setItem('abatch.v1', JSON.stringify(S)); } catch(e){} };
+
+/* ============ построение панели ============ */
+const ITEMS = [];
+function buildPanel(){
+  const root = $('#panel');
+  for (const g of SCHEMA) {
+    const sec = el('div','group'); sec.append(el('h3','',g.group));
+    for (const it of g.items) {
+      const row = el('div','row'); it.row = row; ITEMS.push(it);
+      if (it.type === 'check') {
+        const lb = el('label','chk'); const cb = el('input'); cb.type='checkbox';
+        lb.append(cb, document.createTextNode(it.label)); row.append(lb); it.inp = cb;
+        cb.onchange = () => changed(it, cb.checked);
+      } else if (it.type === 'range') {
+        const lb = el('label','l'); const tx = el('span','',it.label); it.hintEl = el('span','hint');
+        lb.append(tx, it.hintEl); lb.title = 'Двойной клик — сбросить'; lb.ondblclick = () => { changed(it, it.def); syncUI(); };
+        const ctl = el('div','ctl'); const rg = el('input'); rg.type='range'; rg.min=it.min; rg.max=it.max; rg.step=it.step;
+        const nm = el('input'); nm.type='number'; nm.min=it.min; nm.max=it.max; nm.step=it.step;
+        ctl.append(rg, nm); row.append(lb, ctl); it.inp = rg; it.num = nm;
+        rg.oninput = () => { nm.value = rg.value; changed(it, +rg.value); };
+        nm.oninput = () => { const v = parseFloat(nm.value); if (isNaN(v)) return; const c = Math.min(it.max, Math.max(it.min, v)); rg.value = c; changed(it, c); };
+        nm.onchange = () => { nm.value = S[it.id]; rg.value = S[it.id]; };
+      } else if (it.type === 'select') {
+        const lb = el('label','l'); lb.append(el('span','',it.label));
+        const sl = el('select'); it.opts.forEach(([v,t]) => { const o = el('option','',t); o.value = v; sl.append(o); });
+        row.append(lb, sl); it.inp = sl; sl.onchange = () => changed(it, sl.value);
+      } else if (it.type === 'text') {
+        const lb = el('label','l'); lb.append(el('span','',it.label));
+        const t = el('input'); t.type='text'; row.append(lb, t); it.inp = t; t.oninput = () => changed(it, t.value);
+      }
+      sec.append(row);
+    }
+    root.append(sec);
+  }
+  syncUI();
+}
+function changed(it, v){
+  S[it.id] = v; saveSettings(); refreshDeps();
+  if (it.hintEl && it.hint) it.hintEl.textContent = it.hint(v);
+  for (const e of files) if (e.result) { e.result = null; setStatus(e, 'ожидает', ''); }
+  updateButtons();
+}
+function syncUI(){
+  for (const it of ITEMS) {
+    const v = S[it.id];
+    if (it.type === 'check') it.inp.checked = v;
+    else { it.inp.value = v; if (it.num) it.num.value = v; }
+    if (it.hintEl && it.hint) it.hintEl.textContent = it.hint(v);
+  }
+  refreshDeps();
+}
+function refreshDeps(){
+  for (const it of ITEMS) if (it.dep) { const on = it.dep(S); it.row.classList.toggle('disabled', !on); }
+}
+$('#btnReset').onclick = () => {
+  Object.assign(S, DEFAULTS); saveSettings(); syncUI();
+  for (const e of files) if (e.result) { e.result = null; setStatus(e,'ожидает',''); }
+  updateButtons();
+};
+
+/* ============ список файлов ============ */
+const files = []; let nextId = 1;
+const AUDIO_EXT = /\.(wav|wave|mp3|ogg|oga|opus|flac|m4a|aac|webm|weba)$/i;
+const isAudio = f => (f.type && f.type.startsWith('audio/')) || AUDIO_EXT.test(f.name);
+
+function setStatus(e, text, cls){ if (!e.stEl) return; e.stEl.textContent = text; e.stEl.className = 'st ' + (cls||''); }
+function setBar(e, f){ e.bar.classList.toggle('on', f != null && f < 1); e.barIn.style.width = ((f||0)*100)+'%'; }
+
+function createRow(e){
+  const row = el('div','file'); e.row = row;
+  const info = el('div','finfo');
+  const nm = el('div','fname', e.file.name); nm.title = e.file.name;
+  const meta = el('div','fmeta');
+  e.durEl = el('span','','…'); e.stEl = el('span','st','ожидает');
+  meta.append(e.durEl, el('span','',fmtSize(e.file.size)), e.stEl);
+  e.bar = el('div','fbar'); e.barIn = el('i'); e.bar.append(e.barIn);
+  info.append(nm, meta, e.bar);
+  const btns = el('div','fbtns');
+  const bo = el('button','','▶ ориг.'), br = el('button','','▶ итог');
+  e.dlBtn = el('button','','⬇'); e.dlBtn.title = 'Скачать этот файл';
+  const rm = el('button','danger','✕'); rm.title = 'Убрать из списка';
+  btns.append(bo, br, e.dlBtn, rm);
+  row.append(info, btns);
+
+  bo.onclick = () => togglePlay('o'+e.id, bo, async () => URL.createObjectURL(e.file));
+  br.onclick = () => {
+    if (busy && !e.result) return toast('Дождитесь окончания обработки');
+    togglePlay('r'+e.id, br, async () => {
+      if (e.result) return URL.createObjectURL(e.result.blob);
+      setStatus(e,'предпросмотр…','busy');
+      try {
+        const r = await processEntry(e, {...S, format:'wav'}, f => setBar(e,f));
+        return URL.createObjectURL(encodeWav(r.chs, r.sr, 16));
+      } finally { setBar(e,null); setStatus(e,'ожидает',''); }
+    });
+  };
+  e.dlBtn.onclick = async () => {
+    if (busy) return;
+    if (!e.result) await runBatch([e]);
+    if (e.result) saveBlob(e.result.blob, e.result.name);
+  };
+  rm.onclick = () => {
+    if (busy) return;
+    if (cur && (cur.key === 'o'+e.id || cur.key === 'r'+e.id)) stopPlay();
+    files.splice(files.indexOf(e), 1); row.remove(); updateSummary(); updateButtons();
+    if (!files.length) $('#list').append(emptyEl());
+  };
+  return row;
+}
+const emptyEl = () => el('div','empty','Файлы ещё не добавлены');
+
+function getDuration(file){
+  return new Promise(res => {
+    const a = new Audio(), u = URL.createObjectURL(file); let fin = false;
+    const done = d => { if (fin) return; fin = true; URL.revokeObjectURL(u); a.src=''; res(d); };
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => done(isFinite(a.duration) ? a.duration : 0);
+    a.onerror = () => done(0);
+    a.src = u; setTimeout(() => done(0), 5000);
+  });
+}
+
+async function addFiles(list){
+  const fresh = [];
+  const list2 = [...list].filter(isAudio);
+  if (!list2.length) { if (list.length) toast('Не найдено аудиофайлов'); return; }
+  const listEl = $('#list'); if (!files.length) listEl.innerHTML = '';
+  for (const f of list2) {
+    if (files.some(x => x.file.name === f.name && x.file.size === f.size && x.file.lastModified === f.lastModified)) continue;
+    const e = { id: nextId++, file: f, dur: 0, result: null };
+    files.push(e); fresh.push(e); listEl.append(createRow(e));
+  }
+  updateSummary(); updateButtons();
+  for (const e of fresh) { e.dur = await getDuration(e.file); e.durEl.textContent = fmtDur(e.dur); updateSummary(); }
+}
+function updateSummary(){
+  if (!files.length) { $('#summary').textContent = 'Список пуст'; return; }
+  const d = files.reduce((a,e) => a + (e.dur||0), 0), s = files.reduce((a,e) => a + e.file.size, 0);
+  $('#summary').textContent = `Файлов: ${files.length} · длительность ≈ ${fmtDur(d)} · размер ${fmtSize(s)}`;
+}
+function updateButtons(){
+  const has = files.length > 0, done = files.some(e => e.result);
+  $('#btnProcess').disabled = busy || !has;
+  $('#btnZip').disabled = busy || !has;
+  $('#btnFolder').disabled = busy || !has;
+  $('#btnEach').disabled = busy || !has;
+  $('#btnClear').disabled = busy || !has;
+  $('#btnCancel').style.display = busy ? '' : 'none';
+  $('#settings').disabled = busy;
+  files.forEach(e => e.dlBtn.disabled = busy);
+}
+$('#btnClear').onclick = () => { if (busy) return; stopPlay(); files.length = 0; $('#list').innerHTML=''; $('#list').append(emptyEl()); updateSummary(); updateButtons(); };
+$('#btnCancel').onclick = () => { state.cancel = true; };
+
+/* ============ загрузка: клик + drag&drop ============ */
+$('#btnPick').onclick = ev => { ev.stopPropagation(); $('#inFiles').click(); };
+$('#btnPickDir').onclick = ev => { ev.stopPropagation(); $('#inDir').click(); };
+$('#drop').onclick = () => $('#inFiles').click();
+$('#inFiles').onchange = ev => { addFiles(ev.target.files); ev.target.value = ''; };
+$('#inDir').onchange = ev => { addFiles(ev.target.files); ev.target.value = ''; };
+
+function walk(en, out){
+  return new Promise(res => {
+    if (en.isFile) en.file(f => { out.push(f); res(); }, () => res());
+    else if (en.isDirectory) {
+      const rd = en.createReader(), all = [];
+      const read = () => rd.readEntries(async ents => {
+        if (!ents.length) { for (const x of all) await walk(x, out); res(); }
+        else { all.push(...ents); read(); }
+      }, () => res());
+      read();
+    } else res();
+  });
+}
+async function filesFromDrop(dt){
+  const items = [...(dt.items || [])];
+  if (items.length && items[0].webkitGetAsEntry) {
+    const entries = items.map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean); // синхронно!
+    const out = []; for (const en of entries) await walk(en, out); return out;
+  }
+  return [...dt.files];
+}
+let dragC = 0; const overlay = $('#overlay');
+const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); dragC++; overlay.classList.add('show'); });
+addEventListener('dragleave', e => { dragC = Math.max(0, dragC-1); if (!dragC) overlay.classList.remove('show'); });
+addEventListener('dragover', e => { e.preventDefault(); });
+addEventListener('drop', async e => {
+  e.preventDefault(); dragC = 0; overlay.classList.remove('show');
+  if (!hasFiles(e)) return;
+  addFiles(await filesFromDrop(e.dataTransfer));
+});
+
+/* ============ плеер ============ */
+const player = new Audio(); let cur = null;
+player.onended = () => stopPlay();
+function stopPlay(){
+  player.pause();
+  if (cur) { cur.btn.textContent = cur.label; URL.revokeObjectURL(cur.url); cur = null; }
+}
+async function togglePlay(key, btn, getUrl){
+  if (cur && cur.key === key) { stopPlay(); return; }
+  stopPlay();
+  const label = btn.textContent; btn.textContent = '…';
+  try {
+    const url = await getUrl();
+    player.src = url; await player.play();
+    cur = { key, btn, url, label }; btn.textContent = '⏹';
+  } catch (err) { btn.textContent = label; if (err.message !== 'cancel') toast('Не удалось воспроизвести: ' + err.message); }
+}
+
+/* ============ декодирование ============ */
+function sniffSR(ab){
+  const u = new Uint8Array(ab), dv = new DataView(ab);
+  const tag = o => String.fromCharCode(u[o],u[o+1],u[o+2],u[o+3]);
+  if (u.length > 12 && tag(0) === 'RIFF' && tag(8) === 'WAVE') {
+    let o = 12;
+    while (o + 8 <= u.length) { const id = tag(o), sz = dv.getUint32(o+4,true); if (id === 'fmt ') return dv.getUint32(o+12,true); o += 8 + sz + (sz&1); }
+    return 0;
+  }
+  let o = 0;
+  if (tag(0).startsWith('ID3')) o = 10 + ((u[6]&127)<<21 | (u[7]&127)<<14 | (u[8]&127)<<7 | (u[9]&127));
+  const end = Math.min(u.length-4, o+65536);
+  for (let i = o; i < end; i++) {
+    if (u[i] === 0xFF && (u[i+1]&0xE0) === 0xE0) {
+      const ver = (u[i+1]>>3)&3, layer = (u[i+1]>>1)&3, idx = (u[i+2]>>2)&3, br = u[i+2]>>4;
+      if (ver === 1 || layer === 0 || idx === 3 || br === 15) continue;
+      const base = [44100,48000,32000][idx];
+      return ver === 3 ? base : ver === 2 ? base/2 : base/4;
+    }
+  }
+  return 0;
+}
+async function decode(file){
+  const ab = await file.arrayBuffer();
+  const sr = sniffSR(ab);
+  const rates = (sr ? [sr] : []).concat([44100, 48000]);
+  for (const r of rates) {
+    try { return await new OAC(2, 1, r).decodeAudioData(ab.slice(0)); } catch (e) {}
+  }
+  throw new Error('не удалось декодировать (формат не поддерживается)');
+}
+
+/* ============ time-stretch (WSOLA) — меняет темп без смены тона ============ */
+async function stretch(chs, t, sr, prog){
+  const len = chs[0].length, nCh = chs.length;
+  let N = Math.round(sr * 0.04); N += N % 2; N = Math.max(N, 256);
+  const Hs = N >> 1, Ha = Hs * t, tol = N >> 2, D = 4;
+  const outLen = Math.max(1, Math.floor(len / t));
+  const out = chs.map(() => new Float32Array(outLen + 2*N));
+  const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5*Math.cos(2*Math.PI*i/N);
+  const dl = Math.floor(len / D), mono = new Float32Array(dl);
+  for (let i = 0; i < dl; i++) { let s = 0; for (let c = 0; c < nCh; c++) { const a = chs[c], b = i*D; for (let j = 0; j < D; j++) s += a[b+j]; } mono[i] = s; }
+  const L = Math.max(8, (Hs / D) | 0), frames = Math.ceil(outLen / Hs) + 1, c0 = chs[0];
+  let prev = 0;
+  for (let k = 0; k < frames; k++) {
+    let pos = 0;
+    const ideal = Math.round(k * Ha);
+    if (ideal >= len) break;
+    if (k > 0) {
+      const target = prev + Hs;
+      pos = ideal;
+      const lo = Math.max(0, ideal - tol), hi = Math.min(ideal + tol, len - N), tD = (target / D) | 0;
+      if (hi >= lo && tD + L <= dl) {
+        let best = -Infinity, bp = lo;
+        const loD = Math.ceil(lo / D), hiD = Math.floor(hi / D);
+        for (let p = loD; p <= hiD; p++) {
+          if (p + L > dl) break;
+          let c = 0, e = 1e-9;
+          for (let i = 0; i < L; i++) { const x = mono[p+i]; c += x * mono[tD+i]; e += x*x; }
+          const sc = c / Math.sqrt(e);
+          if (sc > best) { best = sc; bp = p * D; }
+        }
+        pos = bp;
+        if (target + Hs <= len) { // уточнение на полном разрешении
+          let b2 = -Infinity, bp2 = pos;
+          for (let p = Math.max(lo, pos - D); p <= Math.min(hi, pos + D); p++) {
+            let c = 0, e = 1e-9;
+            for (let i = 0; i < Hs; i += 2) { const x = c0[p+i]; c += x * c0[target+i]; e += x*x; }
+            const sc = c / Math.sqrt(e);
+            if (sc > b2) { b2 = sc; bp2 = p; }
+          }
+          pos = bp2;
+        }
+      }
+    }
+    const base = k * Hs;
+    for (let c = 0; c < nCh; c++) {
+      const src = chs[c], dst = out[c];
+      for (let i = 0; i < N; i++) {
+        const idx = pos + i; if (idx >= len) break;
+        dst[base+i] += src[idx] * ((k === 0 && i < Hs) ? 1 : win[i]);
+      }
+    }
+    prev = pos;
+    if (k % 200 === 0) { prog && prog(k / frames); await tick(); }
+  }
+  return out.map(a => a.subarray(0, outLen));
+}
+
+/* ============ обработка одного файла ============ */
+const MP3_RATES = [8000,11025,12000,16000,22050,24000,32000,44100,48000];
+async function processEntry(e, S, prog){
+  const FR = (a, b) => prog && (f => prog(a + (b-a)*f)); // под-прогресс
+  const buf = await decode(e.file);
+  if (state.cancel) throw new Error('cancel');
+  prog && prog(0.1);
+  const srcSr = buf.sampleRate;
+  let chs = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
+
+  if (S.trim) {
+    const thr = Math.pow(10, S.trimDb/20), n = chs[0].length;
+    const loud = i => { for (let c = 0; c < chs.length; c++) if (Math.abs(chs[c][i]) > thr) return true; return false; };
+    let a = 0, b = n - 1;
+    while (a < n && !loud(a)) a++;
+    while (b > a && !loud(b)) b--;
+    if (a < n) { const pad = Math.round(srcSr * 0.01); a = Math.max(0, a - pad); b = Math.min(n-1, b + pad); chs = chs.map(x => x.subarray(a, b+1)); }
+  }
+  if (S.reverse) chs = chs.map(x => x.slice().reverse());
+  if (S.mono && chs.length > 1) {
+    const n = chs[0].length, m = new Float32Array(n), k = 1 / chs.length;
+    for (let c = 0; c < chs.length; c++) { const a = chs[c]; for (let i = 0; i < n; i++) m[i] += a[i] * k; }
+    chs = [m];
+  }
+
+  // скорость / тон
+  const sp = +S.speed, p = Math.pow(2, S.pitch / 12);
+  const P = S.keepPitch ? p : sp * p;   // итоговый коэффициент передискретизации (меняет и тон)
+  const t = sp / P;                     // коэффициент растяжения без смены тона
+  if (Math.abs(t - 1) > 0.002) chs = await stretch(chs, t, srcSr, FR(0.1, 0.6));
+  const r = P;
+
+  let outSr = +S.sr || srcSr;
+  if (S.format === 'mp3' && !MP3_RATES.includes(outSr)) outSr = 44100;
+
+  const needFx = S.hp > 0 || S.lp < 20000 || S.bass != 0 || S.treble != 0 || S.pan != 0;
+  if (Math.abs(r - 1) > 1e-4 || outSr !== srcSr || needFx) {
+    const nCh = chs.length, len = chs[0].length, outCh = S.pan != 0 ? 2 : nCh;
+    const outLen = Math.max(1, Math.round(len / srcSr / r * outSr));
+    const ctx = new OAC(outCh, outLen, outSr);
+    const ab = ctx.createBuffer(nCh, len, srcSr);
+    for (let c = 0; c < nCh; c++) ab.copyToChannel(chs[c], c);
+    const src = ctx.createBufferSource(); src.buffer = ab; src.playbackRate.value = r;
+    let node = src;
+    const add = n => { node.connect(n); node = n; return n; };
+    const mk = (type, f, g, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; if (g != null) b.gain.value = g; if (q != null) b.Q.value = q; return add(b); };
+    if (S.hp > 0) { mk('highpass', S.hp, null, 0.707); mk('highpass', S.hp, null, 0.707); }
+    if (S.lp < 20000) { mk('lowpass', S.lp, null, 0.707); mk('lowpass', S.lp, null, 0.707); }
+    if (S.bass != 0) mk('lowshelf', 200, S.bass);
+    if (S.treble != 0) mk('highshelf', 4000, S.treble);
+    if (S.pan != 0) { const pn = ctx.createStereoPanner(); pn.pan.value = S.pan / 100; add(pn); }
+    node.connect(ctx.destination); src.start();
+    const rendered = await ctx.startRendering();
+    chs = []; for (let c = 0; c < rendered.numberOfChannels; c++) chs.push(rendered.getChannelData(c));
+  }
+  if (state.cancel) throw new Error('cancel');
+  prog && prog(0.8);
+
+  const n = chs[0].length, sr = outSr;
+  const fi = Math.min(n, Math.round(S.fadeIn * sr)), fo = Math.min(n, Math.round(S.fadeOut * sr));
+  for (const a of chs) {
+    for (let i = 0; i < fi; i++) a[i] *= i / fi;
+    for (let i = 0; i < fo; i++) a[n-1-i] *= i / fo;
+  }
+  let peak = 0;
+  for (const a of chs) for (let i = 0; i < n; i++) { const v = Math.abs(a[i]); if (v > peak) peak = v; }
+  let g = S.vol / 100;
+  if (S.normalize && peak > 0) g *= Math.pow(10, S.normPeak / 20) / peak;
+  if (S.antiClip && peak > 0 && peak * g > 0.999) g = 0.999 / peak;
+  if (g !== 1) for (const a of chs) for (let i = 0; i < n; i++) a[i] *= g;
+  return { chs, sr, peak: peak * g, dur: n / sr };
+}
+
+/* ============ кодирование ============ */
+function encodeWav(chs, sr, bits){
+  const nCh = chs.length, len = chs[0].length, bps = bits / 8, dataLen = len * nCh * bps;
+  const buf = new ArrayBuffer(44 + dataLen), v = new DataView(buf);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o+i, s.charCodeAt(i)); };
+  str(0,'RIFF'); v.setUint32(4, 36 + dataLen, true); str(8,'WAVE'); str(12,'fmt ');
+  v.setUint32(16,16,true); v.setUint16(20, bits === 32 ? 3 : 1, true); v.setUint16(22,nCh,true);
+  v.setUint32(24,sr,true); v.setUint32(28,sr*nCh*bps,true); v.setUint16(32,nCh*bps,true); v.setUint16(34,bits,true);
+  str(36,'data'); v.setUint32(40,dataLen,true);
+  let o = 44;
+  for (let i = 0; i < len; i++) for (let c = 0; c < nCh; c++) {
+    let s = chs[c][i]; if (s > 1) s = 1; else if (s < -1) s = -1;
+    if (bits === 16) { v.setInt16(o, Math.round(s < 0 ? s*32768 : s*32767), true); o += 2; }
+    else if (bits === 24) { const x = Math.round(s < 0 ? s*8388608 : s*8388607); v.setUint8(o,x&255); v.setUint8(o+1,(x>>8)&255); v.setUint8(o+2,(x>>16)&255); o += 3; }
+    else { v.setFloat32(o, s, true); o += 4; }
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+let lamePromise;
+function loadLame(){
+  if (window.lamejs) return Promise.resolve();
+  return lamePromise || (lamePromise = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js';
+    s.onload = () => window.lamejs ? res() : rej(new Error('MP3-кодировщик не инициализировался'));
+    s.onerror = () => { lamePromise = null; rej(new Error('Не удалось загрузить MP3-кодировщик (нужен интернет). Выберите WAV.')); };
+    document.head.append(s);
+  }));
+}
+async function encodeMp3(chs, sr, kbps, prog){
+  await loadLame();
+  const nch = Math.min(2, chs.length), len = chs[0].length;
+  const enc = new lamejs.Mp3Encoder(nch, sr, kbps);
+  const to16 = f => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) { let s = f[i]; s = s > 1 ? 1 : s < -1 ? -1 : s; o[i] = s < 0 ? s*32768 : s*32767; } return o; };
+  const Lc = to16(chs[0]), Rc = nch > 1 ? to16(chs[1]) : null;
+  const out = [], block = 1152 * 20, toU8 = b => new Uint8Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  let n = 0;
+  for (let i = 0; i < len; i += block, n++) {
+    const l = Lc.subarray(i, i + block);
+    const b = nch > 1 ? enc.encodeBuffer(l, Rc.subarray(i, i + block)) : enc.encodeBuffer(l);
+    if (b.length) out.push(toU8(b));
+    if (n % 10 === 0) { prog && prog(i / len); await tick(); }
+  }
+  const e = enc.flush(); if (e.length) out.push(toU8(e));
+  return new Blob(out, { type: 'audio/mpeg' });
+}
+
+/* ============ ZIP (без сжатия, без библиотек) ============ */
+const crcTable = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8){ let c = ~0; for (let i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 255] ^ (c >>> 8); return ~c >>> 0; }
+async function makeZip(list){
+  const parts = [], central = [], enc = new TextEncoder(); let offset = 0, cdSize = 0;
+  const d = new Date();
+  const dt = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  const dd = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  for (const f of list) {
+    const data = new Uint8Array(await f.blob.arrayBuffer()), name = enc.encode(f.name), crc = crc32(data), size = data.length;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true); lh.setUint16(4,20,true); lh.setUint16(6,0x0800,true); lh.setUint16(8,0,true);
+    lh.setUint16(10,dt,true); lh.setUint16(12,dd,true); lh.setUint32(14,crc,true); lh.setUint32(18,size,true); lh.setUint32(22,size,true);
+    lh.setUint16(26,name.length,true); lh.setUint16(28,0,true);
+    parts.push(lh.buffer, name, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0,0x02014b50,true); ch.setUint16(4,20,true); ch.setUint16(6,20,true); ch.setUint16(8,0x0800,true); ch.setUint16(10,0,true);
+    ch.setUint16(12,dt,true); ch.setUint16(14,dd,true); ch.setUint32(16,crc,true); ch.setUint32(20,size,true); ch.setUint32(24,size,true);
+    ch.setUint16(28,name.length,true); ch.setUint32(42,offset,true);
+    central.push(ch.buffer, name);
+    offset += 30 + name.length + size; cdSize += 46 + name.length;
+  }
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true); end.setUint16(8,list.length,true); end.setUint16(10,list.length,true);
+  end.setUint32(12,cdSize,true); end.setUint32(16,offset,true);
+  return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
+}
+function uniqueNames(list){
+  const seen = new Map();
+  return list.map(e => {
+    let name = e.result.name; const key = name.toLowerCase();
+    if (seen.has(key)) { const n = seen.get(key) + 1; seen.set(key, n); name = name.replace(/(\.[^.]+)$/, ` (${n})$1`); }
+    else seen.set(key, 1);
+    return { name, blob: e.result.blob };
+  });
+}
+
+/* ============ пакетная обработка ============ */
+function setBusy(b){ busy = b; updateButtons(); }
+function setProg(f, left, right){
+  $('#progWrap').classList.add('on'); $('#prog i').style.width = (f*100)+'%';
+  if (left != null) $('#progL').textContent = left;
+  if (right != null) $('#progR').textContent = right;
+}
+function hideProg(delay){ setTimeout(() => { if (!busy) $('#progWrap').classList.remove('on'); }, delay || 0); }
+
+async function runEntry(e, Sx, prog){
+  setStatus(e, 'обработка…', 'busy'); setBar(e, 0);
+  const r = await processEntry(e, Sx, f => { setBar(e, f * 0.9); prog && prog(f * 0.9); });
+  let blob;
+  if (Sx.format === 'mp3') blob = await encodeMp3(r.chs, r.sr, +Sx.mp3kbps, f => { setBar(e, 0.9 + f*0.1); });
+  else blob = encodeWav(r.chs, r.sr, +Sx.wavBits);
+  const base = e.file.name.replace(/\.[^.]+$/, '') + (Sx.suffix || '');
+  e.result = { blob, name: base + (Sx.format === 'mp3' ? '.mp3' : '.wav') };
+  const pk = r.peak > 0 ? (20*Math.log10(r.peak)).toFixed(1) : '−∞';
+  setBar(e, null);
+  setStatus(e, `✓ ${fmtDur(r.dur)} · ${fmtSize(blob.size)} · пик ${pk} дБ`, 'ok');
+}
+async function runBatch(list){
+  if (busy) return;
+  const todo = list.filter(e => !e.result);
+  if (!todo.length) return;
+  stopPlay(); setBusy(true); state.cancel = false;
+  const Sx = { ...S };
+  if (Sx.format === 'mp3') {
+    try { setProg(0, 'Загрузка MP3-кодировщика…', ''); await loadLame(); }
+    catch (err) { toast(err.message); setBusy(false); hideProg(); return; }
+  }
+  let done = 0, errors = 0;
+  for (const e of todo) {
+    if (state.cancel) break;
+    setProg(done / todo.length, `Обработка: ${done + 1} из ${todo.length}`, e.file.name);
+    try { await runEntry(e, Sx, f => setProg((done + f) / todo.length)); }
+    catch (err) {
+      setBar(e, null);
+      if (err.message === 'cancel') { setStatus(e, 'отменено', ''); break; }
+      console.error(err); errors++; setStatus(e, 'ошибка: ' + err.message, 'err');
+    }
+    done++;
+    await new Promise(r => setTimeout(r));
+  }
+  const cancelled = state.cancel; state.cancel = false;
+  setProg(1, cancelled ? 'Отменено' : 'Готово', errors ? `ошибок: ${errors}` : '');
+  setBusy(false); hideProg(2500);
+}
+
+$('#btnProcess').onclick = () => runBatch(files);
+$('#btnZip').onclick = async () => {
+  await runBatch(files);
+  const ready = files.filter(e => e.result);
+  if (!ready.length) return;
+  setBusy(true); setProg(1, 'Упаковка в ZIP…', '');
+  try { saveBlob(await makeZip(uniqueNames(ready)), 'audio_processed.zip'); }
+  catch (err) { toast('Ошибка упаковки: ' + err.message); }
+  setBusy(false); hideProg(1500);
+};
+$('#btnEach').onclick = async () => {
+  await runBatch(files);
+  for (const f of uniqueNames(files.filter(e => e.result))) { saveBlob(f.blob, f.name); await new Promise(r => setTimeout(r, 300)); }
+};
+if (window.showDirectoryPicker) {
+  $('#btnFolder').style.display = '';
+  $('#btnFolder').onclick = async () => {
+    let dir;
+    try { dir = await showDirectoryPicker({ mode: 'readwrite' }); } catch (e) { return; }
+    await runBatch(files);
+    setBusy(true);
+    try {
+      for (const f of uniqueNames(files.filter(e => e.result))) {
+        const fh = await dir.getFileHandle(f.name, { create: true }), w = await fh.createWritable();
+        await w.write(f.blob); await w.close();
+      }
+      toast('Сохранено в выбранную папку');
+    } catch (err) { toast('Ошибка записи: ' + err.message); }
+    setBusy(false);
+  };
+}
+
+buildPanel();
+updateButtons();
+</script>
+</body>
+</html>

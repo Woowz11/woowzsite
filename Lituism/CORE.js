@@ -54,6 +54,7 @@ const PAGE_FILES = [
 	"PAGE_manifest.js",
 	"PAGE_explorer.js",
 	"PAGE_world.js",
+	"PAGE_silicon.js",
 ];
 
 const TOP_NAV = [

@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>GIF ⇄ Animated VTF ⇄ Frames (.ZIP) Studio</title>
+<style>
+  * { box-sizing: border-box; font-family: Consolas, monospace; }
+  body { background: #111318; color: #e2e8f0; margin: 0; padding: 20px; }
+  h1 { margin: 0 0 6px 0; font-size: 20px; color: #63b3ed; }
+  .sub { color: #94a3b8; font-size: 13px; margin-bottom: 16px; }
+  .dropzone {
+    border: 2px dashed #3b4a61; background: #181c24; padding: 26px;
+    text-align: center; border-radius: 8px; cursor: pointer; transition: 0.15s;
+    margin-bottom: 16px;
+  }
+  .dropzone:hover, .dropzone.dragover { border-color: #63b3ed; background: #1f2633; }
+  .panel {
+    background: #181c24; border: 1px solid #283040; border-radius: 8px;
+    padding: 14px; margin-bottom: 16px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  input[type="number"], select {
+    background: #0f1217; color: #fff; border: 1px solid #3b4a61;
+    padding: 5px 8px; border-radius: 4px; font-size: 13px;
+  }
+  input[type="number"] { width: 75px; }
+  button {
+    background: #2b6cb0; color: #fff; border: none; padding: 9px 15px;
+    border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px;
+    transition: 0.15s;
+  }
+  button:hover { background: #3182ce; }
+  button.green { background: #2f855a; }
+  button.green:hover { background: #38a169; }
+  button.purple { background: #6b46c1; }
+  button.purple:hover { background: #805ad5; }
+  button.red { background: #9b2c2c; padding: 6px 10px; font-size: 12px; }
+  button.red:hover { background: #c53030; }
+  .workspace { display: grid; grid-template-columns: 280px 1fr; gap: 16px; }
+  @media (max-width: 800px) { .workspace { grid-template-columns: 1fr; } }
+  .preview-box {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    background: #0f1217; padding: 12px; border-radius: 6px; border: 1px solid #283040;
+  }
+  canvas#previewCanvas {
+    max-width: 240px; max-height: 240px; width: 100%; height: auto;
+    image-rendering: pixelated;
+    background: repeating-conic-gradient(#1e222d 0% 25%, #14171f 0% 50%) 50% / 16px 16px;
+    border: 1px solid #3b4a61;
+  }
+  .frames-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 10px; max-height: 360px; overflow-y: auto; padding: 6px;
+    background: #0f1217; border-radius: 6px; border: 1px solid #283040;
+  }
+  .frame-card {
+    background: #181c24; border: 1px solid #2d3748; border-radius: 4px;
+    padding: 6px; text-align: center; font-size: 11px; position: relative;
+  }
+  .frame-card img {
+    width: 100%; height: 72px; object-fit: contain; image-rendering: pixelated;
+    background: repeating-conic-gradient(#1e222d 0% 25%, #14171f 0% 50%) 50% / 12px 12px;
+  }
+  .frame-card .del {
+    position: absolute; top: 3px; right: 3px; background: rgba(180,30,30,0.85);
+    color: #fff; border: none; border-radius: 3px; padding: 1px 5px;
+    font-size: 10px; cursor: pointer;
+  }
+  .status { color: #68d391; font-size: 13px; margin-top: 8px; }
+  textarea {
+    width: 100%; height: 120px; background: #0d0f14; color: #9ae6b4;
+    border: 1px solid #2d3748; border-radius: 5px; padding: 8px; font-size: 12px;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+
+<h1>GIF ⇄ Animated VTF ⇄ Frames (.ZIP) Конвертер</h1>
+<div class="sub">Загрузи <b>.gif</b>, анимированный <b>.vtf</b> или несколько картинок (<b>.png / .jpg / .webp</b>) и экспортируй в любой формат</div>
+
+<div class="dropzone" id="dropzone">
+  Перетащи сюда <b>.GIF</b>, <b>.VTF</b> или <b>кадры (.PNG/.JPG)</b> (или нажми для выбора)
+  <input type="file" id="fileInput" multiple accept=".gif,.vtf,image/*" style="display:none">
+</div>
+
+<div class="panel">
+  <div class="row">
+    <label>FPS анимации: <input type="number" id="numFps" value="15" min="1" max="100"></label>
+    <label>Размер VTF/GIF:
+      <select id="selSize">
+        <option value="auto">Авто (ближайшая степень 2 для VTF)</option>
+        <option value="64">64 x 64</option>
+        <option value="128">128 x 128</option>
+        <option value="256">256 x 256</option>
+        <option value="512">512 x 512</option>
+        <option value="1024">1024 x 1024</option>
+      </select>
+    </label>
+    <label>Формат VTF:
+      <select id="selVtfFmt">
+        <option value="dxt1">DXT1 (Сжатый, без альфы, лёгкий вес)</option>
+        <option value="bgra8888">BGRA8888 (Без потерь, с прозрачностью)</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="chkPoint" checked> Point Sample (Чёткие пиксели)</label>
+    <label><input type="checkbox" id="chkClamp"> Clamp S/T (Без повторов по краям)</label>
+    <button class="red" id="btnClear">Очистить кадры</button>
+  </div>
+
+  <div class="row" style="margin-top: 14px;">
+    <button id="btnZip">1. Скачать кадры (.ZIP)</button>
+    <button class="green" id="btnVtf">2. Скачать анимированный .VTF</button>
+    <button class="purple" id="btnGif">3. Скачать .GIF</button>
+  </div>
+  <div class="status" id="statusText">Ожидание загрузки файлов...</div>
+</div>
+
+<div class="workspace">
+  <div class="preview-box">
+    <b>Превью анимации</b>
+    <canvas id="previewCanvas" width="256" height="256"></canvas>
+    <div id="previewInfo" style="font-size:12px;color:#94a3b8;">0 кадров</div>
+  </div>
+  <div>
+    <b>Список кадров (нажми × на кадре, чтобы удалить лишний):</b>
+    <div class="frames-grid" id="framesGrid"></div>
+    <textarea id="vmtBox" readonly placeholder="Готовый .VMT код для Garry's Mod появится здесь..."></textarea>
+  </div>
+</div>
+
+<script>
+// Global state: array of { canvas, width, height, dataUrl }
+let frames = [];
+let baseName = "animated_texture";
+let previewIdx = 0;
+let previewTimer = null;
+
+const dropzone = document.getElementById("dropzone");
+const fileInput = document.getElementById("fileInput");
+const statusText = document.getElementById("statusText");
+
+dropzone.addEventListener("click", () => fileInput.click());
+dropzone.addEventListener("dragover", e => { e.preventDefault(); dropzone.classList.add("dragover"); });
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+dropzone.addEventListener("drop", e => {
+  e.preventDefault();
+  dropzone.classList.remove("dragover");
+  handleFiles(e.dataTransfer.files);
+});
+fileInput.addEventListener("change", e => handleFiles(e.target.files));
+
+document.getElementById("numFps").addEventListener("change", () => {
+  restartPreview();
+  updateVmtBox();
+});
+document.getElementById("btnClear").addEventListener("click", () => {
+  frames = [];
+  renderFramesGrid();
+  setStatus("Все кадры очищены.");
+});
+
+function setStatus(msg) {
+  statusText.textContent = msg;
+}
+
+function nearestPow2(n) {
+  let p = 1;
+  while (p < n && p < 2048) p <<= 1;
+  return Math.max(4, p);
+}
+
+function getTargetDimensions() {
+  if (frames.length === 0) return [256, 256];
+  const sel = document.getElementById("selSize").value;
+  if (sel !== "auto") {
+    const s = parseInt(sel, 10);
+    return [s, s];
+  }
+  return [nearestPow2(frames[0].width), nearestPow2(frames[0].height)];
+}
+
+async function handleFiles(fileList) {
+  if (!fileList || fileList.length === 0) return;
+  const sorted = Array.from(fileList).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  baseName = sorted[0].name.replace(/\.[^.]+$/, "");
+
+  setStatus("Загрузка и разбор файлов...");
+  for (const f of sorted) {
+    const lower = f.name.toLowerCase();
+    const buf = await f.arrayBuffer();
+    if (lower.endsWith(".vtf")) {
+      const vtfFrames = decodeVtf(buf);
+      frames.push(...vtfFrames);
+    } else if (lower.endsWith(".gif")) {
+      const gifResult = await decodeGif(buf);
+      if (gifResult.fps) document.getElementById("numFps").value = gifResult.fps;
+      frames.push(...gifResult.frames);
+    } else {
+      const imgFrame = await decodeSingleImage(f);
+      if (imgFrame) frames.push(imgFrame);
+    }
+  }
+  renderFramesGrid();
+  updateVmtBox();
+  setStatus(`Готово! Загружено кадров: ${frames.length} (${frames[0] ? frames[0].width + "x" + frames[0].height : ""})`);
+}
+
+function makeFrameObj(canvas) {
+  return {
+    canvas,
+    width: canvas.width,
+    height: canvas.height,
+    dataUrl: canvas.toDataURL("image/png")
+  };
+}
+
+function decodeSingleImage(file) {
+  return new Promise(resolve => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      c.getContext("2d").drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      resolve(makeFrameObj(c));
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+// ============================================================================
+// 1. PURE JS GIF89a DECODER
+// ============================================================================
+async function decodeGif(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  let pos = 0;
+
+  const sig = String.fromCharCode(...bytes.slice(0, 6));
+  if (!sig.startsWith("GIF")) throw new Error("Неверный формат GIF");
+  pos = 6;
+
+  const width = bytes[pos] | (bytes[pos + 1] << 8);
+  const height = bytes[pos + 2] | (bytes[pos + 3] << 8);
+  const packed = bytes[pos + 4];
+  const gctFlag = (packed & 0x80) !== 0;
+  const gctSize = 2 << (packed & 0x07);
+  pos += 7;
+
+  let gct = null;
+  if (gctFlag) {
+    gct = bytes.slice(pos, pos + gctSize * 3);
+    pos += gctSize * 3;
+  }
+
+  const compCanvas = document.createElement("canvas");
+  compCanvas.width = width;
+  compCanvas.height = height;
+  const compCtx = compCanvas.getContext("2d");
+
+  const outFrames = [];
+  let delayCs = 7;
+  let transIdx = -1;
+  let disposal = 0;
+
+  function readSubBlocks() {
+    const chunks = [];
+    let total = 0;
+    while (pos < bytes.length) {
+      const sz = bytes[pos++];
+      if (sz === 0) break;
+      chunks.push(bytes.subarray(pos, pos + sz));
+      total += sz;
+      pos += sz;
+    }
+    const res = new Uint8Array(total);
+    let offset = 0;
+    for (const ch of chunks) { res.set(ch, offset); offset += ch.length; }
+    return res;
+  }
+
+  function lzwDecode(minCodeSize, data, pixelCount) {
+    const clearCode = 1 << minCodeSize;
+    const eoiCode = clearCode + 1;
+    let codeSize = minCodeSize + 1;
+    let codeMask = (1 << codeSize) - 1;
+    let nextCode = eoiCode + 1;
+
+    const prefix = new Int32Array(4096);
+    const suffix = new Uint8Array(4096);
+    const length = new Int32Array(4096);
+    for (let i = 0; i < clearCode; i++) {
+      prefix[i] = -1;
+      suffix[i] = i;
+      length[i] = 1;
+    }
+
+    const out = new Uint8Array(pixelCount);
+    let outPos = 0;
+    let bitBuf = 0, bitCnt = 0, bytePos = 0;
+    let oldCode = -1, firstChar = 0;
+
+    while (outPos < pixelCount && bytePos < data.length) {
+      while (bitCnt < codeSize && bytePos < data.length) {
+        bitBuf |= data[bytePos++] << bitCnt;
+        bitCnt += 8;
+      }
+      const code = bitBuf & codeMask;
+      bitBuf >>= codeSize;
+      bitCnt -= codeSize;
+
+      if (code === clearCode) {
+        codeSize = minCodeSize + 1;
+        codeMask = (1 << codeSize) - 1;
+        nextCode = eoiCode + 1;
+        oldCode = -1;
+        continue;
+      }
+      if (code === eoiCode) break;
+
+      let cur = code;
+      if (oldCode === -1) {
+        out[outPos++] = suffix[cur];
+        oldCode = cur;
+        firstChar = suffix[cur];
+        continue;
+      }
+
+      const inCode = cur;
+      let stackLen = 0;
+      if (cur >= nextCode) {
+        cur = oldCode;
+        stackLen = 1;
+      }
+
+      const seqLen = length[cur] + stackLen;
+      let writeIdx = outPos + seqLen - 1;
+      if (stackLen === 1) {
+        if (writeIdx < pixelCount) out[writeIdx] = firstChar;
+        writeIdx--;
+      }
+      while (cur >= 0) {
+        if (writeIdx < pixelCount) out[writeIdx] = suffix[cur];
+        writeIdx--;
+        if (prefix[cur] === -1) { firstChar = suffix[cur]; break; }
+        cur = prefix[cur];
+      }
+      outPos += seqLen;
+
+      if (nextCode < 4096) {
+        prefix[nextCode] = oldCode;
+        suffix[nextCode] = firstChar;
+        length[nextCode] = length[oldCode] + 1;
+        nextCode++;
+        if (nextCode === (1 << codeSize) && codeSize < 12) {
+          codeSize++;
+          codeMask = (1 << codeSize) - 1;
+        }
+      }
+      oldCode = inCode;
+    }
+    return out;
+  }
+
+  while (pos < bytes.length) {
+    const blockId = bytes[pos++];
+    if (blockId === 0x3B) break; // Trailer
+    if (blockId === 0x21) { // Extension
+      const extLabel = bytes[pos++];
+      if (extLabel === 0xF9) { // Graphic Control Extension
+        pos++; // block size (4)
+        const gcePacked = bytes[pos++];
+        disposal = (gcePacked >> 2) & 0x07;
+        delayCs = bytes[pos] | (bytes[pos + 1] << 8);
+        pos += 2;
+        const tIdx = bytes[pos++];
+        transIdx = (gcePacked & 0x01) ? tIdx : -1;
+        pos++; // terminator
+      } else {
+        readSubBlocks();
+      }
+    } else if (blockId === 0x2C) { // Image Descriptor
+      const left = bytes[pos] | (bytes[pos + 1] << 8);
+      const top = bytes[pos + 2] | (bytes[pos + 3] << 8);
+      const fw = bytes[pos + 4] | (bytes[pos + 5] << 8);
+      const fh = bytes[pos + 6] | (bytes[pos + 7] << 8);
+      const imgPacked = bytes[pos + 8];
+      pos += 9;
+
+      const lctFlag = (imgPacked & 0x80) !== 0;
+      const interlaced = (imgPacked & 0x40) !== 0;
+      const lctSize = 2 << (imgPacked & 0x07);
+      let pal = gct;
+      if (lctFlag) {
+        pal = bytes.slice(pos, pos + lctSize * 3);
+        pos += lctSize * 3;
+      }
+
+      const lzwMin = bytes[pos++];
+      const lzwData = readSubBlocks();
+      const idxPixels = lzwDecode(lzwMin, lzwData, fw * fh);
+
+      const prevBackup = disposal === 3 ? compCtx.getImageData(0, 0, width, height) : null;
+      const frameImgData = compCtx.getImageData(left, top, fw, fh);
+      const dst = frameImgData.data;
+
+      const passStarts = interlaced ? [0, 4, 2, 1] : [0];
+      const passSteps  = interlaced ? [8, 8, 4, 2] : [1];
+      let srcRow = 0;
+
+      for (let p = 0; p < passStarts.length; p++) {
+        for (let y = passStarts[p]; y < fh; y += passSteps[p]) {
+          for (let x = 0; x < fw; x++) {
+            const cIdx = idxPixels[srcRow * fw + x];
+            if (cIdx !== transIdx && pal) {
+              const di = (y * fw + x) * 4;
+              dst[di]     = pal[cIdx * 3];
+              dst[di + 1] = pal[cIdx * 3 + 1];
+              dst[di + 2] = pal[cIdx * 3 + 2];
+              dst[di + 3] = 255;
+            }
+          }
+          srcRow++;
+        }
+      }
+
+      compCtx.putImageData(frameImgData, left, top);
+
+      const snap = document.createElement("canvas");
+      snap.width = width;
+      snap.height = height;
+      snap.getContext("2d").drawImage(compCanvas, 0, 0);
+      outFrames.push(makeFrameObj(snap));
+
+      if (disposal === 2) {
+        compCtx.clearRect(left, top, fw, fh);
+      } else if (disposal === 3 && prevBackup) {
+        compCtx.putImageData(prevBackup, 0, 0);
+      }
+      transIdx = -1;
+      disposal = 0;
+    } else {
+      break;
+    }
+  }
+
+  const fps = delayCs > 0 ? Math.max(1, Math.min(60, Math.round(100 / delayCs))) : 15;
+  return { frames: outFrames, fps };
+}
+
+// ============================================================================
+// 2. PURE JS VTF DECODER (Supports v7.0 - v7.5, RGBA/BGRA/RGB/BGR/DXT1/DXT3/DXT5)
+// ============================================================================
+function vtfFmtBytesPerPixel(fmt, w, h) {
+  const bw = Math.max(1, Math.ceil(w / 4));
+  const bh = Math.max(1, Math.ceil(h / 4));
+  if (fmt === 13 || fmt === 20) return bw * bh * 8;  // DXT1
+  if (fmt === 14 || fmt === 15) return bw * bh * 16; // DXT3 / DXT5
+  if (fmt === 0 || fmt === 1 || fmt === 11 || fmt === 12) return w * h * 4;
+  if (fmt === 2 || fmt === 3) return w * h * 3;
+  return w * h * 4;
+}
+
+function decodeDxtBlockColor(c0, c1, code, isDxt1) {
+  const r0 = ((c0 >> 11) & 31) * 255 / 31;
+  const g0 = ((c0 >> 5)  & 63) * 255 / 63;
+  const b0 = (c0 & 31) * 255 / 31;
+  const r1 = ((c1 >> 11) & 31) * 255 / 31;
+  const g1 = ((c1 >> 5)  & 63) * 255 / 63;
+  const b1 = (c1 & 31) * 255 / 31;
+
+  if (code === 0) return [r0, g0, b0, 255];
+  if (code === 1) return [r1, g1, b1, 255];
+  if (!isDxt1 || c0 > c1) {
+    if (code === 2) return [(2*r0 + r1)/3, (2*g0 + g1)/3, (2*b0 + b1)/3, 255];
+    return [(r0 + 2*r1)/3, (g0 + 2*g1)/3, (b0 + 2*b1)/3, 255];
+  } else {
+    if (code === 2) return [(r0 + r1)/2, (g0 + g1)/2, (b0 + b1)/2, 255];
+    return [0, 0, 0, 0];
+  }
+}
+
+function decodeVtf(arrayBuffer) {
+  const dv = new DataView(arrayBuffer);
+  const bytes = new Uint8Array(arrayBuffer);
+
+  if (bytes[0] !== 0x56 || bytes[1] !== 0x54 || bytes[2] !== 0x46) {
+    throw new Error("Файл не является VTF");
+  }
+
+  const verMinor = dv.getUint32(8, true);
+  const headerSize = dv.getUint32(12, true);
+  const width = dv.getUint16(16, true);
+  const height = dv.getUint16(18, true);
+  const frameCount = Math.max(1, dv.getUint16(24, true));
+  const highResFmt = dv.getUint32(52, true);
+  const mipCount = Math.max(1, bytes[56]);
+  const lowResFmt = dv.getUint32(57, true);
+  const lowResW = bytes[61];
+  const lowResH = bytes[62];
+  const depth = verMinor >= 2 ? Math.max(1, dv.getUint16(63, true)) : 1;
+
+  let dataOffset = headerSize;
+  if (verMinor >= 3 && headerSize >= 80) {
+    const numRes = dv.getUint32(68, true);
+    let foundRes = false;
+    for (let i = 0; i < numRes; i++) {
+      const rPos = 80 + i * 8;
+      if (bytes[rPos] === 0x30 && bytes[rPos + 1] === 0 && bytes[rPos + 2] === 0) {
+        dataOffset = dv.getUint32(rPos + 4, true);
+        foundRes = true;
+        break;
+      }
+    }
+    if (!foundRes && lowResW > 0 && lowResH > 0 && lowResFmt !== 0xFFFFFFFF) {
+      dataOffset += vtfFmtBytesPerPixel(lowResFmt, lowResW, lowResH);
+    }
+  } else if (lowResW > 0 && lowResH > 0 && lowResFmt !== 0xFFFFFFFF) {
+    dataOffset += vtfFmtBytesPerPixel(lowResFmt, lowResW, lowResH);
+  }
+
+  // Skip smaller mipmaps (from mipCount - 1 down to 1)
+  for (let m = mipCount - 1; m >= 1; m--) {
+    const mw = Math.max(1, width >> m);
+    const mh = Math.max(1, height >> m);
+    dataOffset += vtfFmtBytesPerPixel(highResFmt, mw, mh) * frameCount * depth;
+  }
+
+  const frameByteSize = vtfFmtBytesPerPixel(highResFmt, width, height);
+  const out = [];
+
+  for (let f = 0; f < frameCount; f++) {
+    const c = document.createElement("canvas");
+    c.width = width;
+    c.height = height;
+    const ctx = c.getContext("2d");
+    const imgData = ctx.createImageData(width, height);
+    const dst = imgData.data;
+    let p = dataOffset + f * frameByteSize * depth;
+
+    if (highResFmt === 0) { // RGBA8888
+      dst.set(bytes.subarray(p, p + width * height * 4));
+    } else if (highResFmt === 12) { // BGRA8888
+      for (let i = 0; i < width * height * 4; i += 4) {
+        dst[i]     = bytes[p + i + 2];
+        dst[i + 1] = bytes[p + i + 1];
+        dst[i + 2] = bytes[p + i];
+        dst[i + 3] = bytes[p + i + 3];
+      }
+    } else if (highResFmt === 2) { // RGB888
+      for (let i = 0, j = 0; i < width * height * 4; i += 4, j += 3) {
+        dst[i]     = bytes[p + j];
+        dst[i + 1] = bytes[p + j + 1];
+        dst[i + 2] = bytes[p + j + 2];
+        dst[i + 3] = 255;
+      }
+    } else if (highResFmt === 3) { // BGR888
+      for (let i = 0, j = 0; i < width * height * 4; i += 4, j += 3) {
+        dst[i]     = bytes[p + j + 2];
+        dst[i + 1] = bytes[p + j + 1];
+        dst[i + 2] = bytes[p + j];
+        dst[i + 3] = 255;
+      }
+    } else if (highResFmt === 13 || highResFmt === 14 || highResFmt === 15 || highResFmt === 20) {
+      const bw = Math.max(1, Math.ceil(width / 4));
+      const bh = Math.max(1, Math.ceil(height / 4));
+      const isDxt1 = (highResFmt === 13 || highResFmt === 20);
+      for (let by = 0; by < bh; by++) {
+        for (let bx = 0; bx < bw; bx++) {
+          let aPos = p;
+          if (!isDxt1) p += 8;
+          const c0 = dv.getUint16(p, true);
+          const c1 = dv.getUint16(p + 2, true);
+          const lut = dv.getUint32(p + 4, true);
+          p += 8;
+
+          let a0 = 255, a1 = 255;
+          if (highResFmt === 15) {
+            a0 = bytes[aPos];
+            a1 = bytes[aPos + 1];
+          }
+
+          for (let py = 0; py < 4; py++) {
+            const yy = by * 4 + py;
+            if (yy >= height) continue;
+            for (let px = 0; px < 4; px++) {
+              const xx = bx * 4 + px;
+              if (xx >= width) continue;
+              const pIdx = py * 4 + px;
+              const code = (lut >>> (pIdx * 2)) & 3;
+              const rgba = decodeDxtBlockColor(c0, c1, code, isDxt1);
+
+              if (highResFmt === 14) { // DXT3
+                const aByte = bytes[aPos + (pIdx >> 1)];
+                const aNib = (pIdx & 1) ? (aByte >> 4) : (aByte & 0x0F);
+                rgba[3] = aNib * 17;
+              } else if (highResFmt === 15) { // DXT5
+                const bitPos = pIdx * 3;
+                const byteIdx = aPos + 2 + (bitPos >> 3);
+                const shift = bitPos & 7;
+                const raw16 = bytes[byteIdx] | (bytes[byteIdx + 1] << 8);
+                const aCode = (raw16 >> shift) & 7;
+                if (aCode === 0) rgba[3] = a0;
+                else if (aCode === 1) rgba[3] = a1;
+                else if (a0 > a1) rgba[3] = ((8 - aCode)*a0 + (aCode - 1)*a1) / 7;
+                else if (aCode === 6) rgba[3] = 0;
+                else if (aCode === 7) rgba[3] = 255;
+                else rgba[3] = ((6 - aCode)*a0 + (aCode - 1)*a1) / 5;
+              }
+
+              const di = (yy * width + xx) * 4;
+              dst[di]     = rgba[0];
+              dst[di + 1] = rgba[1];
+              dst[di + 2] = rgba[2];
+              dst[di + 3] = rgba[3];
+            }
+          }
+        }
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+    out.push(makeFrameObj(c));
+  }
+  return out;
+}
+
+// ============================================================================
+// 3. PURE JS ANIMATED VTF ENCODER (VTF v7.2: DXT1 & BGRA8888)
+// ============================================================================
+function rgbTo565(r, g, b) {
+  return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
+}
+
+function encodeDxt1Frame(rgba, w, h) {
+  const bw = Math.max(1, Math.ceil(w / 4));
+  const bh = Math.max(1, Math.ceil(h / 4));
+  const out = new Uint8Array(bw * bh * 8);
+  const dv = new DataView(out.buffer);
+  let pos = 0;
+
+  for (let by = 0; by < bh; by++) {
+    for (let bx = 0; bx < bw; bx++) {
+      let minR = 255, minG = 255, minB = 255;
+      let maxR = 0,   maxG = 0,   maxB = 0;
+      const block = [];
+
+      for (let py = 0; py < 4; py++) {
+        const yy = Math.min(h - 1, by * 4 + py);
+        for (let px = 0; px < 4; px++) {
+          const xx = Math.min(w - 1, bx * 4 + px);
+          const i = (yy * w + xx) * 4;
+          const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+          block.push([r, g, b]);
+          if (r < minR) minR = r; if (r > maxR) maxR = r;
+          if (g < minG) minG = g; if (g > maxG) maxG = g;
+          if (b < minB) minB = b; if (b > maxB) maxB = b;
+        }
+      }
+
+      let c0 = rgbTo565(maxR, maxG, maxB);
+      let c1 = rgbTo565(minR, minG, minB);
+      if (c0 < c1) {
+        const tmp = c0; c0 = c1; c1 = tmp;
+        const tr = maxR, tg = maxG, tb = maxB;
+        maxR = minR; maxG = minG; maxB = minB;
+        minR = tr; minG = tg; minB = tb;
+      }
+
+      const pal = [
+        [maxR, maxG, maxB],
+        [minR, minG, minB],
+        [(2*maxR + minR)/3, (2*maxG + minG)/3, (2*maxB + minB)/3],
+        [(maxR + 2*minR)/3, (maxG + 2*minG)/3, (maxB + 2*minB)/3]
+      ];
+
+      let lut = 0;
+      if (c0 !== c1) {
+        for (let k = 0; k < 16; k++) {
+          const [r, g, b] = block[k];
+          let bestIdx = 0, bestDist = 1e9;
+          const maxIdx = c0 > c1 ? 4 : 3;
+          for (let p = 0; p < maxIdx; p++) {
+            const dr = r - pal[p][0], dg = g - pal[p][1], db = b - pal[p][2];
+            const d = dr*dr + dg*dg + db*db;
+            if (d < bestDist) { bestDist = d; bestIdx = p; }
+          }
+          lut |= (bestIdx << (k * 2));
+        }
+      }
+
+      dv.setUint16(pos, c0, true);
+      dv.setUint16(pos + 2, c1, true);
+      dv.setUint32(pos + 4, lut >>> 0, true);
+      pos += 8;
+    }
+  }
+  return out;
+}
+
+function buildVtfBuffer() {
+  const [tw, th] = getTargetDimensions();
+  const fmtStr = document.getElementById("selVtfFmt").value;
+  const isDxt1 = fmtStr === "dxt1";
+  const vtfFmt = isDxt1 ? 13 : 12; // 13 = DXT1, 12 = BGRA8888
+
+  let flags = 0x0100 | 0x0200; // NoMip | NoLod
+  if (document.getElementById("chkPoint").checked) flags |= 0x0001; // PointSample
+  if (document.getElementById("chkClamp").checked) flags |= 0x0004 | 0x0008; // ClampS | ClampT
+  if (!isDxt1) flags |= 0x2000; // EightBitAlpha
+
+  const frameByteSize = isDxt1 ? (Math.ceil(tw / 4) * Math.ceil(th / 4) * 8) : (tw * th * 4);
+  const totalSize = 80 + frameByteSize * frames.length;
+  const buf = new ArrayBuffer(totalSize);
+  const dv = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+
+  // 80-byte VTF v7.2 header
+  bytes[0] = 0x56; bytes[1] = 0x54; bytes[2] = 0x46; bytes[3] = 0x00; // "VTF\0"
+  dv.setUint32(4, 7, true);           // Version Major 7
+  dv.setUint32(8, 2, true);           // Version Minor 2
+  dv.setUint32(12, 80, true);         // HeaderSize 80
+  dv.setUint16(16, tw, true);         // Width
+  dv.setUint16(18, th, true);         // Height
+  dv.setUint32(20, flags, true);      // Flags
+  dv.setUint16(24, frames.length, true); // Frames
+  dv.setUint16(26, 0, true);          // FirstFrame
+  dv.setFloat32(32, 0.5, true);       // Reflectivity R
+  dv.setFloat32(36, 0.5, true);       // Reflectivity G
+  dv.setFloat32(40, 0.5, true);       // Reflectivity B
+  dv.setFloat32(48, 1.0, true);       // BumpmapScale
+  dv.setUint32(52, vtfFmt, true);     // HighResImageFormat
+  bytes[56] = 1;                      // MipmapCount = 1
+  dv.setUint32(57, 0xFFFFFFFF, true); // LowResImageFormat = None
+  bytes[61] = 0;                      // LowResWidth = 0
+  bytes[62] = 0;                      // LowResHeight = 0
+  dv.setUint16(63, 1, true);          // Depth = 1
+
+  const tmpCanvas = document.createElement("canvas");
+  tmpCanvas.width = tw;
+  tmpCanvas.height = th;
+  const tmpCtx = tmpCanvas.getContext("2d");
+  tmpCtx.imageSmoothingEnabled = !document.getElementById("chkPoint").checked;
+
+  let offset = 80;
+  for (const fr of frames) {
+    tmpCtx.clearRect(0, 0, tw, th);
+    tmpCtx.drawImage(fr.canvas, 0, 0, tw, th);
+    const rgba = tmpCtx.getImageData(0, 0, tw, th).data;
+
+    if (isDxt1) {
+      const dxt = encodeDxt1Frame(rgba, tw, th);
+      bytes.set(dxt, offset);
+    } else {
+      for (let i = 0; i < tw * th * 4; i += 4) {
+        bytes[offset + i]     = rgba[i + 2]; // B
+        bytes[offset + i + 1] = rgba[i + 1]; // G
+        bytes[offset + i + 2] = rgba[i];     // R
+        bytes[offset + i + 3] = rgba[i + 3]; // A
+      }
+    }
+    offset += frameByteSize;
+  }
+
+  return buf;
+}
+
+// ============================================================================
+// 4. PURE JS GIF89a ENCODER
+// ============================================================================
+function buildGifBuffer() {
+  const [tw, th] = getTargetDimensions();
+  const fps = Math.max(1, parseInt(document.getElementById("numFps").value, 10) || 15);
+  const delayCs = Math.max(2, Math.round(100 / fps));
+
+  // Build standard 256-color 6x6x6 + grayscale palette
+  const pal = new Uint8Array(256 * 3);
+  let pIdx = 0;
+  for (let r = 0; r < 6; r++) {
+    for (let g = 0; g < 6; g++) {
+      for (let b = 0; b < 6; b++) {
+        pal[pIdx * 3]     = Math.round(r * 255 / 5);
+        pal[pIdx * 3 + 1] = Math.round(g * 255 / 5);
+        pal[pIdx * 3 + 2] = Math.round(b * 255 / 5);
+        pIdx++;
+      }
+    }
+  }
+  for (let i = 0; i < 40 && pIdx < 256; i++, pIdx++) {
+    const v = Math.round(i * 255 / 39);
+    pal[pIdx * 3] = pal[pIdx * 3 + 1] = pal[pIdx * 3 + 2] = v;
+  }
+
+  const out = [];
+  const pushBytes = (...arr) => { for (const b of arr) out.push(b & 0xFF); };
+  const pushU16 = v => { out.push(v & 0xFF, (v >> 8) & 0xFF); };
+
+  // Header + LSD + GCT
+  pushBytes(0x47, 0x49, 0x46, 0x38, 0x39, 0x61); // GIF89a
+  pushU16(tw);
+  pushU16(th);
+  pushBytes(0xF7, 0x00, 0x00); // GCT 256 colors
+  for (let i = 0; i < 768; i++) out.push(pal[i]);
+
+  // Netscape 2.0 Infinite Loop Extension
+  pushBytes(0x21, 0xFF, 0x0B, 0x4E, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2E, 0x30, 0x03, 0x01, 0x00, 0x00, 0x00);
+
+  function lzwEncode(indices) {
+    const minCodeSize = 8;
+    const clearCode = 256;
+    const eoiCode = 257;
+    let nextCode = 258;
+    let codeSize = 9;
+
+    const bytesOut = [];
+    let bitBuf = 0, bitCnt = 0;
+    const emit = code => {
+      bitBuf |= (code << bitCnt);
+      bitCnt += codeSize;
+      while (bitCnt >= 8) {
+        bytesOut.push(bitBuf & 0xFF);
+        bitBuf >>= 8;
+        bitCnt -= 8;
+      }
+    };
+
+    let dict = new Map();
+    emit(clearCode);
+    let omega = indices[0];
+
+    for (let i = 1; i < indices.length; i++) {
+      const k = indices[i];
+      const key = (omega << 8) | k;
+      if (dict.has(key)) {
+        omega = dict.get(key);
+      } else {
+        emit(omega);
+        dict.set(key, nextCode++);
+        if (nextCode > (1 << codeSize) && codeSize < 12) {
+          codeSize++;
+        } else if (nextCode >= 4095) {
+          emit(clearCode);
+          dict.clear();
+          nextCode = 258;
+          codeSize = 9;
+        }
+        omega = k;
+      }
+    }
+    emit(omega);
+    emit(eoiCode);
+    if (bitCnt > 0) bytesOut.push(bitBuf & 0xFF);
+    return bytesOut;
+  }
+
+  const tmpCanvas = document.createElement("canvas");
+  tmpCanvas.width = tw;
+  tmpCanvas.height = th;
+  const tmpCtx = tmpCanvas.getContext("2d");
+  tmpCtx.imageSmoothingEnabled = !document.getElementById("chkPoint").checked;
+
+  for (const fr of frames) {
+    tmpCtx.clearRect(0, 0, tw, th);
+    tmpCtx.drawImage(fr.canvas, 0, 0, tw, th);
+    const rgba = tmpCtx.getImageData(0, 0, tw, th).data;
+    const indices = new Uint8Array(tw * th);
+
+    for (let i = 0, p = 0; i < rgba.length; i += 4, p++) {
+      const r = Math.round(rgba[i]     * 5 / 255);
+      const g = Math.round(rgba[i + 1] * 5 / 255);
+      const b = Math.round(rgba[i + 2] * 5 / 255);
+      indices[p] = r * 36 + g * 6 + b;
+    }
+
+    // Graphic Control Extension
+    pushBytes(0x21, 0xF9, 0x04, 0x04);
+    pushU16(delayCs);
+    pushBytes(0x00, 0x00);
+
+    // Image Descriptor
+    pushBytes(0x2C);
+    pushU16(0); pushU16(0);
+    pushU16(tw); pushU16(th);
+    pushBytes(0x00);
+
+    // LZW Data
+    out.push(8);
+    const lzw = lzwEncode(indices);
+    for (let i = 0; i < lzw.length; i += 255) {
+      const chunkLen = Math.min(255, lzw.length - i);
+      out.push(chunkLen);
+      for (let j = 0; j < chunkLen; j++) out.push(lzw[i + j]);
+    }
+    out.push(0x00);
+  }
+
+  out.push(0x3B); // Trailer
+  return new Uint8Array(out).buffer;
+}
+
+// ============================================================================
+// 5. PURE JS .ZIP ARCHIVE BUILDER
+// ============================================================================
+const crcTable = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(u8) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function dataUrlToUint8(dataUrl) {
+  const bin = atob(dataUrl.split(",")[1]);
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return u8;
+}
+
+function buildZipBuffer() {
+  const files = frames.map((fr, idx) => {
+    const name = `frame_${String(idx + 1).padStart(4, "0")}.png`;
+    const nameBytes = new TextEncoder().encode(name);
+    const data = dataUrlToUint8(fr.dataUrl);
+    return { nameBytes, data, crc: crc32(data) };
+  });
+
+  let localSize = 0, cdSize = 0;
+  for (const f of files) {
+    localSize += 30 + f.nameBytes.length + f.data.length;
+    cdSize += 46 + f.nameBytes.length;
+  }
+
+  const buf = new ArrayBuffer(localSize + cdSize + 22);
+  const dv = new DataView(buf);
+  const u8 = new Uint8Array(buf);
+  let pos = 0;
+
+  for (const f of files) {
+    f.offset = pos;
+    dv.setUint32(pos, 0x04034b50, true);
+    dv.setUint16(pos + 4, 20, true);
+    dv.setUint32(pos + 14, f.crc, true);
+    dv.setUint32(pos + 18, f.data.length, true);
+    dv.setUint32(pos + 22, f.data.length, true);
+    dv.setUint16(pos + 26, f.nameBytes.length, true);
+    pos += 30;
+    u8.set(f.nameBytes, pos); pos += f.nameBytes.length;
+    u8.set(f.data, pos); pos += f.data.length;
+  }
+
+  const cdStart = pos;
+  for (const f of files) {
+    dv.setUint32(pos, 0x02014b50, true);
+    dv.setUint16(pos + 4, 20, true);
+    dv.setUint16(pos + 6, 20, true);
+    dv.setUint32(pos + 16, f.crc, true);
+    dv.setUint32(pos + 20, f.data.length, true);
+    dv.setUint32(pos + 24, f.data.length, true);
+    dv.setUint16(pos + 28, f.nameBytes.length, true);
+    dv.setUint32(pos + 42, f.offset, true);
+    pos += 46;
+    u8.set(f.nameBytes, pos); pos += f.nameBytes.length;
+  }
+
+  dv.setUint32(pos, 0x06054b50, true);
+  dv.setUint16(pos + 8, files.length, true);
+  dv.setUint16(pos + 10, files.length, true);
+  dv.setUint32(pos + 12, cdSize, true);
+  dv.setUint32(pos + 16, cdStart, true);
+  return buf;
+}
+
+// ============================================================================
+// UI & EXPORT HANDLERS
+// ============================================================================
+function renderFramesGrid() {
+  const grid = document.getElementById("framesGrid");
+  grid.innerHTML = "";
+  frames.forEach((fr, idx) => {
+    const card = document.createElement("div");
+    card.className = "frame-card";
+    card.innerHTML = `<button class="del" title="Удалить кадр">×</button><img src="${fr.dataUrl}"><div>#${idx + 1} (${fr.width}x${fr.height})</div>`;
+    card.querySelector(".del").addEventListener("click", () => {
+      frames.splice(idx, 1);
+      renderFramesGrid();
+    });
+    grid.appendChild(card);
+  });
+  restartPreview();
+}
+
+function restartPreview() {
+  if (previewTimer) clearInterval(previewTimer);
+  const pCanvas = document.getElementById("previewCanvas");
+  const pCtx = pCanvas.getContext("2d");
+  const info = document.getElementById("previewInfo");
+
+  if (frames.length === 0) {
+    pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+    info.textContent = "0 кадров";
+    return;
+  }
+
+  const fps = Math.max(1, parseInt(document.getElementById("numFps").value, 10) || 15);
+  pCanvas.width = frames[0].width;
+  pCanvas.height = frames[0].height;
+  previewIdx = 0;
+
+  const drawNext = () => {
+    if (frames.length === 0) return;
+    previewIdx = previewIdx % frames.length;
+    pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+    pCtx.drawImage(frames[previewIdx].canvas, 0, 0);
+    info.textContent = `Кадр ${previewIdx + 1} / ${frames.length} | ${pCanvas.width}x${pCanvas.height} | ${fps} FPS`;
+    previewIdx++;
+  };
+  drawNext();
+  previewTimer = setInterval(drawNext, Math.round(1000 / fps));
+}
+
+function updateVmtBox() {
+  const fps = Math.max(1, parseInt(document.getElementById("numFps").value, 10) || 15);
+  document.getElementById("vmtBox").value =
+`"LightmappedGeneric" {
+\t"$basetexture" "woowz_map/gm_garrymod_map_by_woowz_map_garry_game/woowzcore/${baseName}"
+\t"$surfaceprop" "default"
+\t"Proxies" {
+\t\t"AnimatedTexture" {
+\t\t\t"animatedTextureVar" "$basetexture"
+\t\t\t"animatedTextureFrameNumVar" "$frame"
+\t\t\t"animatedTextureFrameRate" "${fps}"
+\t\t}
+\t}
+}`;
+}
+
+function downloadArrayBuffer(buf, filename, mime) {
+  const blob = new Blob([buf], { type: mime });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+
+document.getElementById("btnZip").addEventListener("click", () => {
+  if (frames.length === 0) return alert("Сначала загрузи GIF, VTF или кадры!");
+  setStatus("Упаковка кадров в .ZIP...");
+  const zipBuf = buildZipBuffer();
+  downloadArrayBuffer(zipBuf, `${baseName}_frames.zip`, "application/zip");
+  setStatus(`Скачан архив ${baseName}_frames.zip (${frames.length} кадров).`);
+});
+
+document.getElementById("btnVtf").addEventListener("click", () => {
+  if (frames.length === 0) return alert("Сначала загрузи GIF или кадры!");
+  setStatus("Сборка анимированного .VTF...");
+  const vtfBuf = buildVtfBuffer();
+  downloadArrayBuffer(vtfBuf, `${baseName}.vtf`, "application/octet-stream");
+  setStatus(`Скачан анимированный ${baseName}.vtf (${frames.length} кадров).`);
+});
+
+document.getElementById("btnGif").addEventListener("click", () => {
+  if (frames.length === 0) return alert("Сначала загрузи VTF или кадры!");
+  setStatus("Кодирование .GIF...");
+  const gifBuf = buildGifBuffer();
+  downloadArrayBuffer(gifBuf, `${baseName}.gif`, "image/gif");
+  setStatus(`Скачан ${baseName}.gif (${frames.length} кадров).`);
+});
+</script>
+</body>
+</html>

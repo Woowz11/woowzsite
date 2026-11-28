@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Unity Scene (.unity) -> Compact & VMF Converter</title>
+<style>
+  * { box-sizing: border-box; font-family: Consolas, monospace; }
+  body { background: #121216; color: #e0e0e0; margin: 0; padding: 20px; }
+  h1 { margin: 0 0 10px 0; font-size: 20px; color: #68b5ff; }
+  .sub { color: #888; font-size: 13px; margin-bottom: 16px; }
+  .dropzone {
+    border: 2px dashed #3a4659; background: #1a1d24; padding: 28px;
+    text-align: center; border-radius: 8px; cursor: pointer; transition: 0.15s;
+    margin-bottom: 16px;
+  }
+  .dropzone:hover, .dropzone.dragover { border-color: #68b5ff; background: #202631; }
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+    background: #1a1d24; padding: 12px; border-radius: 6px; margin-bottom: 16px;
+  }
+  label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  input[type="number"] {
+    background: #101216; color: #fff; border: 1px solid #3a4659;
+    padding: 4px 8px; width: 80px; border-radius: 4px;
+  }
+  button {
+    background: #2b6cb0; color: #fff; border: none; padding: 8px 14px;
+    border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 13px;
+  }
+  button:hover { background: #3882ce; }
+  button.green { background: #2f855a; }
+  button.green:hover { background: #38a169; }
+  .stats {
+    background: #1a1d24; padding: 12px; border-radius: 6px;
+    margin-bottom: 16px; font-size: 13px; line-height: 1.6;
+  }
+  .warn { color: #f6ad55; }
+  .ok { color: #68d391; }
+  textarea {
+    width: 100%; height: 280px; background: #0d0f12; color: #9ae6b4;
+    border: 1px solid #2d3748; border-radius: 6px; padding: 10px;
+    font-size: 12px; resize: vertical; word-break: break-all;
+  }
+</style>
+</head>
+<body>
+
+<h1>Unity (.unity + .prefab) -> Сверхсжатый формат и .VMF</h1>
+<div class="sub">Перетащи сюда файл сцены <b>.unity</b> (и при желании файлы <b>.prefab</b> и <b>.prefab.meta</b>, если сцена использует внешние префабы)</div>
+
+<div class="dropzone" id="dropzone">
+  Перетащи файлы <b>.unity / .prefab / .meta</b> сюда или нажми для выбора
+  <input type="file" id="fileInput" multiple accept=".unity,.prefab,.meta" style="display:none">
+</div>
+
+<div class="controls">
+  <label><input type="checkbox" id="chkCollapse" checked> Сжимать повторы (ступеньки / блоки)</label>
+  <label><input type="checkbox" id="chkWorldForFlat"> Запечь мировые координаты (убрать контейнеры)</label>
+  <label>Масштаб VMF (1м = HU): <input type="number" id="numScale" value="39.37" step="0.01"></label>
+  <button id="btnCopy">Скопировать сжатую строку</button>
+  <button id="btnTxt">Скачать .TXT</button>
+  <button id="btnVmf" class="green">Скачать готовую карту .VMF</button>
+</div>
+
+<div class="stats" id="stats">Файлы ещё не загружены.</div>
+<textarea id="output" placeholder="Здесь появится сжатая строка сцены..."></textarea>
+
+<script>
+let loadedFiles = {};
+let lastVmfContent = "";
+let lastSceneName = "unity_scene";
+
+const dropzone = document.getElementById("dropzone");
+const fileInput = document.getElementById("fileInput");
+
+dropzone.addEventListener("click", () => fileInput.click());
+dropzone.addEventListener("dragover", e => { e.preventDefault(); dropzone.classList.add("dragover"); });
+dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+dropzone.addEventListener("drop", e => {
+  e.preventDefault();
+  dropzone.classList.remove("dragover");
+  handleFiles(e.dataTransfer.files);
+});
+fileInput.addEventListener("change", e => handleFiles(e.target.files));
+document.getElementById("chkCollapse").addEventListener("change", processAll);
+document.getElementById("chkWorldForFlat").addEventListener("change", processAll);
+document.getElementById("numScale").addEventListener("change", processAll);
+
+document.getElementById("btnCopy").addEventListener("click", () => {
+  const out = document.getElementById("output");
+  out.select();
+  navigator.clipboard.writeText(out.value);
+  const btn = document.getElementById("btnCopy");
+  btn.textContent = "Скопировано!";
+  setTimeout(() => btn.textContent = "Скопировать сжатую строку", 1500);
+});
+
+document.getElementById("btnTxt").addEventListener("click", () => {
+  downloadBlob(document.getElementById("output").value, lastSceneName + "_compact.txt", "text/plain");
+});
+
+document.getElementById("btnVmf").addEventListener("click", () => {
+  if (!lastVmfContent) return alert("Сначала загрузи .unity файл!");
+  downloadBlob(lastVmfContent, lastSceneName + ".vmf", "text/plain");
+});
+
+function downloadBlob(text, filename, mime) {
+  const blob = new Blob([text], { type: mime + ";charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+
+async function handleFiles(fileList) {
+  for (const f of fileList) {
+    loadedFiles[f.name] = await f.text();
+    if (f.name.endsWith(".unity")) {
+      lastSceneName = f.name.replace(/\.unity$/i, "");
+    }
+  }
+  processAll();
+}
+
+function fmt(n) {
+  const v = Math.round(Number(n) * 1000) / 1000;
+  if (Object.is(v, -0) || Math.abs(v) < 1e-4) return "0";
+  return String(v);
+}
+
+function fmtVec(arr, defStr) {
+  const s = arr.map(fmt).join(",");
+  return s === defStr ? "" : s;
+}
+
+function quatToEuler(q) {
+  const [x, y, z, w] = q;
+  const sinr_cosp = 2 * (w * x + y * z);
+  const cosr_cosp = 1 - 2 * (x * x + y * y);
+  const rx = Math.atan2(sinr_cosp, cosr_cosp) * 180 / Math.PI;
+
+  const sinp = 2 * (w * y - z * x);
+  const ry = (Math.abs(sinp) >= 1 ? Math.sign(sinp) * 90 : Math.asin(sinp) * 180 / Math.PI);
+
+  const siny_cosp = 2 * (w * z + x * y);
+  const cosy_cosp = 1 - 2 * (y * y + z * z);
+  const rz = Math.atan2(siny_cosp, cosy_cosp) * 180 / Math.PI;
+  return [rx, ry, rz];
+}
+
+function eulerToQuat(deg) {
+  const rx = deg[0] * Math.PI / 360;
+  const ry = deg[1] * Math.PI / 360;
+  const rz = deg[2] * Math.PI / 360;
+  const cx = Math.cos(rx), sx = Math.sin(rx);
+  const cy = Math.cos(ry), sy = Math.sin(ry);
+  const cz = Math.cos(rz), sz = Math.sin(rz);
+  return [
+    sx * cy * cz + cx * sy * sz,
+    cx * sy * cz - sx * cy * sz,
+    cx * cy * sz - sx * sy * cz,
+    cx * cy * cz + sx * sy * sz
+  ];
+}
+
+// 4x4 Matrix Math for exact World Space coordinates
+function matIdentity() {
+  return [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+}
+function matTRS(pos, quat, scale) {
+  const [x, y, z, w] = quat;
+  const [sx, sy, sz] = scale;
+  const x2 = x + x, y2 = y + y, z2 = z + z;
+  const xx = x * x2, xy = x * y2, xz = x * z2;
+  const yy = y * y2, yz = y * z2, zz = z * z2;
+  const wx = w * x2, wy = w * y2, wz = w * z2;
+  return [
+    (1 - (yy + zz)) * sx, (xy - wz) * sy,       (xz + wy) * sz,       pos[0],
+    (xy + wz) * sx,       (1 - (xx + zz)) * sy, (yz - wx) * sz,       pos[1],
+    (xz - wy) * sx,       (yz + wx) * sy,       (1 - (xx + yy)) * sz, pos[2],
+    0,                    0,                    0,                    1
+  ];
+}
+function matMul(a, b) {
+  const out = new Array(16).fill(0);
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      out[r*4 + c] =
+        a[r*4 + 0] * b[0*4 + c] +
+        a[r*4 + 1] * b[1*4 + c] +
+        a[r*4 + 2] * b[2*4 + c] +
+        a[r*4 + 3] * b[3*4 + c];
+    }
+  }
+  return out;
+}
+function matTransformPoint(m, p) {
+  return [
+    m[0]*p[0] + m[1]*p[1] + m[2]*p[2] + m[3],
+    m[4]*p[0] + m[5]*p[1] + m[6]*p[2] + m[7],
+    m[8]*p[0] + m[9]*p[1] + m[10]*p[2] + m[11]
+  ];
+}
+
+function parseUnityYaml(rawText) {
+  const goMap = {};        // goId -> { name, active }
+  const trMap = {};        // trId -> { id, go, father, pos, quat, euler, scale, stripped, prefabInst, srcObj }
+  const meshMap = {};      // goId -> { meshId, guid }
+  const lightMap = {};     // goId -> { type, range, intensity }
+  const colMap = {};       // goId -> { isTrigger, size, center }
+  const camMap = {};       // goId -> true
+  const prefabInsts = {};  // prefId -> { id, parent, guid, mods: [] }
+  const strippedGo = {};   // goId -> { prefabInst, srcObj }
+
+  const parts = rawText.split(/^--- !u!(\d+) &(-?\d+)(?:\s+(stripped))?\s*$/m);
+
+  for (let i = 1; i < parts.length; i += 4) {
+    const cls = parts[i];
+    const fid = parts[i + 1];
+    const isStripped = parts[i + 2] === "stripped";
+    const body = parts[i + 3] || "";
+
+    if (cls === "1") { // GameObject
+      if (isStripped) {
+        const mPref = body.match(/m_PrefabInstance:\s*\{fileID:\s*(-?\d+)\}/);
+        const mSrc  = body.match(/m_CorrespondingSourceObject:\s*\{fileID:\s*(-?\d+)/);
+        strippedGo[fid] = {
+          prefabInst: mPref ? mPref[1] : "0",
+          srcObj: mSrc ? mSrc[1] : "0"
+        };
+      } else {
+        const mName = body.match(/m_Name:\s*(.*)/);
+        const mAct  = body.match(/m_IsActive:\s*(\d+)/);
+        goMap[fid] = {
+          name: mName ? mName[1].trim().replace(/^['"]|['"]$/g, "") : "GO_" + fid,
+          active: mAct ? mAct[1] !== "0" : true
+        };
+      }
+    }
+    else if (cls === "4") { // 3D Transform
+      if (isStripped) {
+        const mPref = body.match(/m_PrefabInstance:\s*\{fileID:\s*(-?\d+)\}/);
+        const mSrc  = body.match(/m_CorrespondingSourceObject:\s*\{fileID:\s*(-?\d+)/);
+        trMap[fid] = {
+          id: fid, go: "0", father: "0",
+          pos: [0,0,0], quat: [0,0,0,1], euler: [0,0,0], scale: [1,1,1],
+          stripped: true,
+          prefabInst: mPref ? mPref[1] : "0",
+          srcObj: mSrc ? mSrc[1] : "0"
+        };
+      } else {
+        const mGo = body.match(/m_GameObject:\s*\{fileID:\s*(-?\d+)\}/);
+        const mFa = body.match(/m_Father:\s*\{fileID:\s*(-?\d+)\}/);
+        const mLp = body.match(/m_LocalPosition:\s*\{x:\s*([^,]+),\s*y:\s*([^,]+),\s*z:\s*([^\}]+)\}/);
+        const mLr = body.match(/m_LocalRotation:\s*\{x:\s*([^,]+),\s*y:\s*([^,]+),\s*z:\s*([^,]+),\s*w:\s*([^\}]+)\}/);
+        const mLe = body.match(/m_LocalEulerAnglesHint:\s*\{x:\s*([^,]+),\s*y:\s*([^,]+),\s*z:\s*([^\}]+)\}/);
+        const mLs = body.match(/m_LocalScale:\s*\{x:\s*([^,]+),\s*y:\s*([^,]+),\s*z:\s*([^\}]+)\}/);
+
+        const pos = mLp ? [parseFloat(mLp[1]), parseFloat(mLp[2]), parseFloat(mLp[3])] : [0,0,0];
+        const quat = mLr ? [parseFloat(mLr[1]), parseFloat(mLr[2]), parseFloat(mLr[3]), parseFloat(mLr[4])] : [0,0,0,1];
+        const euler = mLe ? [parseFloat(mLe[1]), parseFloat(mLe[2]), parseFloat(mLe[3])] : quatToEuler(quat);
+        const scale = mLs ? [parseFloat(mLs[1]), parseFloat(mLs[2]), parseFloat(mLs[3])] : [1,1,1];
+
+        trMap[fid] = {
+          id: fid,
+          go: mGo ? mGo[1] : "0",
+          father: mFa ? mFa[1] : "0",
+          pos, quat, euler, scale,
+          stripped: false
+        };
+      }
+    }
+    else if (cls === "33") { // MeshFilter
+      const mGo = body.match(/m_GameObject:\s*\{fileID:\s*(-?\d+)\}/);
+      const mMs = body.match(/m_Mesh:\s*\{fileID:\s*(-?\d+)(?:,\s*guid:\s*([a-f0-9]+))?/);
+      if (mGo && mMs) {
+        meshMap[mGo[1]] = { meshId: mMs[1], guid: mMs[2] || "" };
+      }
+    }
+    else if (cls === "65") { // BoxCollider
+      const mGo = body.match(/m_GameObject:\s*\{fileID:\s*(-?\d+)\}/);
+      const mTr = body.match(/m_IsTrigger:\s*(\d+)/);
+      const mSz = body.match(/m_Size:\s*\{x:\s*([^,]+),\s*y:\s*([^,]+),\s*z:\s*([^\}]+)\}/);
+      if (mGo) {
+        colMap[mGo[1]] = {
+          isTrigger: mTr ? mTr[1] === "1" : false,
+          size: mSz ? [parseFloat(mSz[1]), parseFloat(mSz[2]), parseFloat(mSz[3])] : [1,1,1]
+        };
+      }
+    }
+    else if (cls === "108") { // Light
+      const mGo = body.match(/m_GameObject:\s*\{fileID:\s*(-?\d+)\}/);
+      const mTp = body.match(/m_Type:\s*(\d+)/);
+      const mRg = body.match(/m_Range:\s*([^\s]+)/);
+      const mIn = body.match(/m_Intensity:\s*([^\s]+)/);
+      if (mGo) {
+        lightMap[mGo[1]] = {
+          type: mTp ? mTp[1] : "2",
+          range: mRg ? parseFloat(mRg[1]) : 10,
+          intensity: mIn ? parseFloat(mIn[1]) : 1
+        };
+      }
+    }
+    else if (cls === "20") { // Camera
+      const mGo = body.match(/m_GameObject:\s*\{fileID:\s*(-?\d+)\}/);
+      if (mGo) camMap[mGo[1]] = true;
+    }
+    else if (cls === "1001") { // PrefabInstance
+      const mPar = body.match(/m_TransformParent:\s*\{fileID:\s*(-?\d+)\}/);
+      const mSrc = body.match(/m_SourcePrefab:\s*\{fileID:\s*-?\d+,\s*guid:\s*([a-f0-9]+)/);
+      const mods = [];
+      const modBlocks = body.split(/^\s*-\s*target:\s*/m);
+      for (let k = 1; k < modBlocks.length; k++) {
+        const mb = modBlocks[k];
+        const mT = mb.match(/^\{fileID:\s*(-?\d+)(?:,\s*guid:\s*([a-f0-9]+))?/);
+        const mP = mb.match(/propertyPath:\s*(.*)/);
+        const mV = mb.match(/value:\s*(.*)/);
+        const mO = mb.match(/objectReference:\s*\{fileID:\s*(-?\d+)/);
+        if (mT && mP) {
+          mods.push({
+            targetId: mT[1],
+            guid: mT[2] || "",
+            prop: mP[1].trim(),
+            val: mV ? mV[1].trim() : "",
+            objRef: mO ? mO[1] : "0"
+          });
+        }
+      }
+      prefabInsts[fid] = {
+        id: fid,
+        parent: mPar ? mPar[1] : "0",
+        guid: mSrc ? mSrc[1] : "",
+        mods
+      };
+    }
+  }
+
+  return { goMap, trMap, meshMap, lightMap, colMap, camMap, prefabInsts, strippedGo };
+}
+
+function applyPrefabModifications(scene) {
+  const { goMap, trMap, prefabInsts } = scene;
+
+  // Map (prefabInstId) -> stripped Transform in scene
+  const prefToTransforms = {};
+  for (const tid in trMap) {
+    const t = trMap[tid];
+    if (t.stripped && t.prefabInst) {
+      if (!prefToTransforms[t.prefabInst]) prefToTransforms[t.prefabInst] = [];
+      prefToTransforms[t.prefabInst].push(t);
+    }
+  }
+
+  // Ensure every PrefabInstance has at least one root Transform in trMap
+  for (const pid in prefabInsts) {
+    const pf = prefabInsts[pid];
+    let list = prefToTransforms[pid];
+    if (!list || list.length === 0) {
+      const synthId = "PF_" + pid;
+      const synthTr = {
+        id: synthId, go: "0", father: pf.parent || "0",
+        pos: [0,0,0], quat: [0,0,0,1], euler: [0,0,0], scale: [1,1,1],
+        stripped: true, prefabInst: pid, srcObj: "0", name: "Prefab_" + pid, active: true
+      };
+      trMap[synthId] = synthTr;
+      list = [synthTr];
+      prefToTransforms[pid] = list;
+    }
+
+    // Apply parent and modifications
+    for (const tr of list) {
+      if (tr.father === "0" && pf.parent && pf.parent !== "0") {
+        tr.father = pf.parent;
+      }
+      tr.name = tr.name || ("Prefab_" + pid);
+      tr.active = true;
+      let hasEulerHint = false;
+
+      for (const m of pf.mods) {
+        // Match either exact srcObj or apply root transform properties if single stripped transform
+        const matchTr = (m.targetId === tr.srcObj) || (list.length === 1);
+        if (!matchTr) continue;
+
+        const v = parseFloat(m.val) || 0;
+        if (m.prop === "m_Name" && m.val) tr.name = m.val.replace(/^['"]|['"]$/g, "");
+        else if (m.prop === "m_IsActive") tr.active = (m.val !== "0");
+        else if (m.prop === "m_LocalPosition.x") tr.pos[0] = v;
+        else if (m.prop === "m_LocalPosition.y") tr.pos[1] = v;
+        else if (m.prop === "m_LocalPosition.z") tr.pos[2] = v;
+        else if (m.prop === "m_LocalRotation.x") tr.quat[0] = v;
+        else if (m.prop === "m_LocalRotation.y") tr.quat[1] = v;
+        else if (m.prop === "m_LocalRotation.z") tr.quat[2] = v;
+        else if (m.prop === "m_LocalRotation.w") tr.quat[3] = v;
+        else if (m.prop === "m_LocalEulerAnglesHint.x") { tr.euler[0] = v; hasEulerHint = true; }
+        else if (m.prop === "m_LocalEulerAnglesHint.y") { tr.euler[1] = v; hasEulerHint = true; }
+        else if (m.prop === "m_LocalEulerAnglesHint.z") { tr.euler[2] = v; hasEulerHint = true; }
+        else if (m.prop === "m_LocalScale.x") tr.scale[0] = v;
+        else if (m.prop === "m_LocalScale.y") tr.scale[1] = v;
+        else if (m.prop === "m_LocalScale.z") tr.scale[2] = v;
+        else if (m.prop === "m_RootOrder") tr.rootOrder = v;
+      }
+      if (!hasEulerHint) {
+        tr.euler = quatToEuler(tr.quat);
+      } else {
+        tr.quat = eulerToQuat(tr.euler);
+      }
+    }
+  }
+}
+
+function processAll() {
+  let unityText = null;
+  const prefabAssetsByGuid = {};
+  const prefabAssetsByName = {};
+
+  // Parse .meta files to map guid -> prefab filename
+  const guidToFile = {};
+  for (const fname in loadedFiles) {
+    if (fname.endsWith(".meta")) {
+      const m = loadedFiles[fname].match(/guid:\s*([a-f0-9]+)/);
+      if (m) {
+        const assetName = fname.replace(/\.meta$/i, "");
+        guidToFile[m[1]] = assetName;
+      }
+    }
+  }
+
+  for (const fname in loadedFiles) {
+    if (fname.endsWith(".unity")) {
+      unityText = loadedFiles[fname];
+    } else if (fname.endsWith(".prefab")) {
+      const parsed = parseUnityYaml(loadedFiles[fname]);
+      prefabAssetsByName[fname.replace(/\.prefab$/i, "").toLowerCase()] = parsed;
+    }
+  }
+
+  for (const guid in guidToFile) {
+    const f = guidToFile[guid];
+    if (loadedFiles[f]) {
+      prefabAssetsByGuid[guid] = parseUnityYaml(loadedFiles[f]);
+    }
+  }
+
+  if (!unityText) return;
+
+  const scene = parseUnityYaml(unityText);
+  applyPrefabModifications(scene);
+
+  const { goMap, trMap, meshMap, lightMap, colMap, camMap, prefabInsts } = scene;
+
+  // If user also dropped .prefab files, expand PrefabInstances from matching .prefab
+  let expandedPrefabsCount = 0;
+  for (const tid in { ...trMap }) {
+    const tr = trMap[tid];
+    if (!tr.stripped || !tr.prefabInst) continue;
+    const pf = prefabInsts[tr.prefabInst];
+    if (!pf) continue;
+
+    let asset = prefabAssetsByGuid[pf.guid];
+    if (!asset && tr.name) {
+      const baseName = tr.name.replace(/\s*\(\d+\)$/, "").toLowerCase();
+      asset = prefabAssetsByName[baseName];
+    }
+    if (asset) {
+      expandedPrefabsCount++;
+      // Clone children from prefab asset under this stripped root transform
+      const assetTrs = asset.trMap;
+      let assetRootId = null;
+      for (const atid in assetTrs) {
+        if (assetTrs[atid].father === "0") { assetRootId = atid; break; }
+      }
+      for (const atid in assetTrs) {
+        if (atid === assetRootId) {
+          // Copy mesh if root had a mesh
+          const rGo = assetTrs[atid].go;
+          if (asset.meshMap[rGo]) meshMap["PFGO_" + tid] = asset.meshMap[rGo];
+          tr.go = "PFGO_" + tid;
+          continue;
+        }
+        const atr = assetTrs[atid];
+        const newTid = tid + "_" + atid;
+        const newGid = "PFGO_" + newTid;
+        const ago = asset.goMap[atr.go] || { name: "Child", active: true };
+        goMap[newGid] = { name: ago.name, active: ago.active };
+        if (asset.meshMap[atr.go]) meshMap[newGid] = asset.meshMap[atr.go];
+        if (asset.lightMap[atr.go]) lightMap[newGid] = asset.lightMap[atr.go];
+        if (asset.colMap[atr.go]) colMap[newGid] = asset.colMap[atr.go];
+
+        trMap[newTid] = {
+          id: newTid,
+          go: newGid,
+          father: atr.father === assetRootId ? tid : (tid + "_" + atr.father),
+          pos: [...atr.pos],
+          quat: [...atr.quat],
+          euler: [...atr.euler],
+          scale: [...atr.scale],
+          stripped: false
+        };
+      }
+    }
+  }
+
+  // Compute World Matrices for all Transforms
+  const worldMatCache = {};
+  function getWorldMat(tid, visited = new Set()) {
+    if (worldMatCache[tid]) return worldMatCache[tid];
+    const t = trMap[tid];
+    if (!t || visited.has(tid)) return matIdentity();
+    visited.add(tid);
+    const localM = matTRS(t.pos, t.quat, t.scale);
+    if (t.father && t.father !== "0" && trMap[t.father]) {
+      const pM = getWorldMat(t.father, visited);
+      worldMatCache[tid] = matMul(pM, localM);
+    } else {
+      worldMatCache[tid] = localM;
+    }
+    return worldMatCache[tid];
+  }
+  for (const tid in trMap) getWorldMat(tid);
+
+  // Assign short sequential IDs
+  const idRemap = { "0": "0" };
+  let seq = 1;
+  for (const tid in trMap) idRemap[tid] = String(seq++);
+
+  const meshCode = {
+    "10202": "B", // Cube
+    "10209": "P", // Plane
+    "10210": "Q", // Quad
+    "10207": "S", // Sphere
+    "10206": "Y", // Cylinder
+    "10208": "A"  // Capsule
+  };
+
+  let countMeshes = 0, countLights = 0, countStripped = 0;
+  const nodes = [];
+
+  for (const tid in trMap) {
+    const t = trMap[tid];
+    if (t.stripped) countStripped++;
+    const go = goMap[t.go];
+    let name = t.name || (go ? go.name : ("Node_" + idRemap[tid]));
+    const active = (t.active !== undefined ? t.active : (go ? go.active : true));
+    if (!active) name = "!" + name;
+
+    let tp = "C";
+    let extra = "";
+
+    if (meshMap[t.go]) {
+      countMeshes++;
+      const m = meshMap[t.go];
+      tp = meshCode[m.meshId] || ("O:" + m.meshId);
+      if (colMap[t.go] && colMap[t.go].isTrigger) {
+        tp = "G";
+      }
+    } else if (lightMap[t.go]) {
+      countLights++;
+      tp = "L";
+      const l = lightMap[t.go];
+      extra = `T${l.type},R${fmt(l.range)},I${fmt(l.intensity)}`;
+    } else if (camMap[t.go]) {
+      tp = "M";
+    } else if (colMap[t.go] && colMap[t.go].isTrigger) {
+      tp = "G";
+      extra = fmtVec(colMap[t.go].size, "1,1,1");
+    } else if (t.stripped) {
+      tp = "PF";
+    }
+
+    const pid = idRemap[t.father] || "0";
+    nodes.push({
+      rawId: tid,
+      id: idRemap[tid],
+      pid,
+      tp,
+      name: name.replace(/[|;]/g, "_"),
+      pos: t.pos,
+      euler: t.euler,
+      scale: t.scale,
+      extra,
+      worldMat: worldMatCache[tid]
+    });
+  }
+
+  // Collapse repeating siblings if enabled
+  const doCollapse = document.getElementById("chkCollapse").checked;
+  const finalRecords = [];
+
+  if (doCollapse) {
+    // Group leaf nodes that have no children of their own
+    const parentIds = new Set(nodes.map(n => n.pid));
+    const groups = {};
+    for (const n of nodes) {
+      const isLeaf = !parentIds.has(n.id) && ["B","P","Q","S","Y","A"].includes(n.tp);
+      if (!isLeaf) {
+        finalRecords.push(n);
+        continue;
+      }
+      const baseName = n.name.replace(/[_\s]*(?:\(\d+\)|\d+)$/, "");
+      const key = `${n.pid}|${n.tp}|${baseName}|${fmtVec(n.euler,"0,0,0")}|${fmtVec(n.scale,"1,1,1")}`;
+      if (!groups[key]) groups[key] = [];
+      groups[key].push({ ...n, baseName });
+    }
+
+    for (const key in groups) {
+      const list = groups[key];
+      if (list.length === 1) {
+        finalRecords.push(list[0]);
+      } else {
+        // Check if constant step formula applies
+        const dx = list[1].pos[0] - list[0].pos[0];
+        const dy = list[1].pos[1] - list[0].pos[1];
+        const dz = list[1].pos[2] - list[0].pos[2];
+        let isLinear = list.length >= 3;
+        for (let i = 2; i < list.length; i++) {
+          if (Math.abs((list[i].pos[0] - list[i-1].pos[0]) - dx) > 0.02 ||
+              Math.abs((list[i].pos[1] - list[i-1].pos[1]) - dy) > 0.02 ||
+              Math.abs((list[i].pos[2] - list[i-1].pos[2]) - dz) > 0.02) {
+            isLinear = false;
+            break;
+          }
+        }
+        const first = list[0];
+        if (isLinear) {
+          finalRecords.push({
+            id: first.id,
+            pid: first.pid,
+            tp: `${first.tp}*${list.length}`,
+            name: first.baseName,
+            posStr: fmtVec(first.pos, "0,0,0"),
+            euler: first.euler,
+            scale: first.scale,
+            extra: `+${fmt(dx)},${fmt(dy)},${fmt(dz)}`
+          });
+        } else {
+          finalRecords.push({
+            id: first.id,
+            pid: first.pid,
+            tp: `${first.tp}*${list.length}`,
+            name: first.baseName,
+            posStr: list.map(item => item.pos.map(fmt).join(",")).join("/"),
+            euler: first.euler,
+            scale: first.scale,
+            extra: first.extra
+          });
+        }
+      }
+    }
+  } else {
+    finalRecords.push(...nodes);
+  }
+
+  const header = `#Scene:${lastSceneName}|Tr:${ Object.keys(trMap).length }|Meshes:${countMeshes}|Prefabs:${ Object.keys(prefabInsts).length }|ExpandedPF:${expandedPrefabsCount}`;
+  const lines = [header];
+  for (const r of finalRecords) {
+    const pStr = r.posStr !== undefined ? r.posStr : fmtVec(r.pos, "0,0,0");
+    const rStr = fmtVec(r.euler, "0,0,0");
+    const sStr = fmtVec(r.scale, "1,1,1");
+    lines.push(`${r.id}|${r.pid}|${r.tp}|${r.name}|${pStr}|${rStr}|${sStr}|${r.extra || ""}`);
+  }
+
+  const compactStr = lines.join(";");
+  document.getElementById("output").value = compactStr;
+
+  // Build VMF right away
+  const huScale = parseFloat(document.getElementById("numScale").value) || 39.37;
+  lastVmfContent = generateVmf(nodes, huScale);
+
+  // Show stats
+  const pfGuids = [...new Set(Object.values(prefabInsts).map(p => p.guid).filter(Boolean))];
+  let statsHtml = `<span class="ok">✔ Сцена разобрана!</span> Всего Transform: <b>${Object.keys(trMap).length}</b> | 3D-мешей: <b>${countMeshes}</b> | Источников света: <b>${countLights}</b> | PrefabInstance: <b>${Object.keys(prefabInsts).length}</b> (раскрыто из .prefab: <b>${expandedPrefabsCount}</b>)<br>`;
+  statsHtml += `Длина сжатой строки: <b>${compactStr.length}</b> символов (записей после сжатия: <b>${finalRecords.length}</b>).`;
+  if (Object.keys(prefabInsts).length > 0 && expandedPrefabsCount === 0) {
+    statsHtml += `<br><span class="warn">⚠ Внимание: В сцене есть ${Object.keys(prefabInsts).length} PrefabInstance (GUID: ${pfGuids.join(", ")}). Их координаты и повороты в сцене восстановлены! Если внутри этих префабов есть дочерние объекты (например, ступеньки внутри префаба лестницы), перетащи сюда также файлы <b>.prefab</b> из проекта Unity!</span>`;
+  }
+  document.getElementById("stats").innerHTML = statsHtml;
+}
+
+// Direct Source Engine .VMF Generator with full 3D matrix transform support
+function generateVmf(nodes, scale) {
+  let idCounter = 1;
+  const nextId = () => ++idCounter;
+
+  const solids = [];
+  const entities = [];
+
+  // Local vertices of a unit box [-0.5 .. +0.5] (for Plane 10209 it's [-5..5] in X/Z and thin in Y)
+  const unitFaces = [
+    [[-0.5, 0.5,-0.5], [ 0.5, 0.5,-0.5], [ 0.5, 0.5, 0.5], [-0.5, 0.5, 0.5]], // +Y (Top in Unity)
+    [[-0.5,-0.5, 0.5], [ 0.5,-0.5, 0.5], [ 0.5,-0.5,-0.5], [-0.5,-0.5,-0.5]], // -Y (Bottom)
+    [[-0.5, 0.5, 0.5], [-0.5, 0.5,-0.5], [-0.5,-0.5,-0.5], [-0.5,-0.5, 0.5]], // -X (Left)
+    [[ 0.5, 0.5,-0.5], [ 0.5, 0.5, 0.5], [ 0.5,-0.5, 0.5], [ 0.5,-0.5,-0.5]], // +X (Right)
+    [[-0.5, 0.5, 0.5], [ 0.5, 0.5, 0.5], [ 0.5,-0.5, 0.5], [-0.5,-0.5, 0.5]], // +Z (North)
+    [[ 0.5, 0.5,-0.5], [-0.5, 0.5,-0.5], [-0.5,-0.5,-0.5], [ 0.5,-0.5,-0.5]]  // -Z (South)
+  ];
+
+  function toSourcePt(uPt) {
+    // Unity (X, Y-up, Z-forward) -> Source (X, Z-forward, Y-up)
+    return [
+      Math.round(uPt[0] * scale * 100) / 100,
+      Math.round(uPt[2] * scale * 100) / 100,
+      Math.round(uPt[1] * scale * 100) / 100
+    ];
+  }
+
+  function vecSub(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+  function vecCross(a, b) {
+    return [
+      a[1]*b[2] - a[2]*b[1],
+      a[2]*b[0] - a[0]*b[2],
+      a[0]*b[1] - a[1]*b[0]
+    ];
+  }
+  function vecDot(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+
+  for (const n of nodes) {
+    if (n.name.startsWith("!")) continue; // Skip inactive
+    const m = n.worldMat;
+    const centerU = matTransformPoint(m, [0, 0, 0]);
+    const centerS = toSourcePt(centerU);
+
+    if (["B", "P", "Q", "S", "Y", "A", "G"].includes(n.tp) || n.tp.startsWith("O:")) {
+      let sx = 1, sy = 1, sz = 1;
+      if (n.tp === "P") { sx = 10; sy = 0.05; sz = 10; }
+      else if (n.tp === "Q") { sx = 1; sy = 1; sz = 0.05; }
+      else if (n.tp === "Y" || n.tp === "A") { sx = 1; sy = 2; sz = 1; }
+
+      const mat = n.tp === "G" ? "TOOLS/TOOLSTRIGGER" : "DEV/DEV_MEASUREGENERIC01B";
+      const sid = nextId();
+      let sidesStr = "";
+
+      for (const f of unitFaces) {
+        const pts = f.map(lp => toSourcePt(matTransformPoint(m, [lp[0]*sx, lp[1]*sy, lp[2]*sz])));
+        let p1 = pts[0], p2 = pts[1], p3 = pts[2];
+
+        // Ensure clockwise outward winding for Hammer
+        const fCenter = [
+          (pts[0][0]+pts[1][0]+pts[2][0]+pts[3][0])*0.25,
+          (pts[0][1]+pts[1][1]+pts[2][1]+pts[3][1])*0.25,
+          (pts[0][2]+pts[1][2]+pts[2][2]+pts[3][2])*0.25
+        ];
+        const outward = vecSub(fCenter, centerS);
+        // In Hammer, (p3 - p1) x (p2 - p1) is the outward normal
+        const nrm = vecCross(vecSub(p3, p1), vecSub(p2, p1));
+        if (vecDot(nrm, outward) < 0) {
+          const tmp = p2; p2 = p3; p3 = tmp;
+        }
+
+        const nz = Math.abs(nrm[2]);
+        const nx = Math.abs(nrm[0]);
+        const ny = Math.abs(nrm[1]);
+        let uaxis = "[1 0 0 0] 0.25";
+        let vaxis = "[0 -1 0 0] 0.25";
+        if (nx >= ny && nx >= nz) {
+          uaxis = "[0 1 0 0] 0.25";
+          vaxis = "[0 0 -1 0] 0.25";
+        } else if (ny >= nx && ny >= nz) {
+          uaxis = "[1 0 0 0] 0.25";
+          vaxis = "[0 0 -1 0] 0.25";
+        }
+
+        sidesStr += `\t\tside\n\t\t{\n\t\t\t"id" "${nextId()}"\n\t\t\t"plane" "(${p1.join(" ")}) (${p2.join(" ")}) (${p3.join(" ")})"\n\t\t\t"material" "${mat}"\n\t\t\t"uaxis" "${uaxis}"\n\t\t\t"vaxis" "${vaxis}"\n\t\t\t"rotation" "0"\n\t\t\t"lightmapscale" "16"\n\t\t\t"smoothing_groups" "0"\n\t\t}\n`;
+      }
+
+      solids.push(`\tsolid\n\t{\n\t\t"id" "${sid}"\n${sidesStr}\t}\n`);
+    }
+    else if (n.tp === "L") {
+      entities.push(`entity\n{\n\t"id" "${nextId()}"\n\t"classname" "light"\n\t"_light" "255 255 255 300"\n\t"origin" "${centerS.join(" ")}"\n}\n`);
+    }
+    else if (n.tp === "M" || n.name.toLowerCase().includes("player")) {
+      entities.push(`entity\n{\n\t"id" "${nextId()}"\n\t"classname" "info_player_start"\n\t"angles" "0 0 0"\n\t"origin" "${centerS.join(" ")}"\n}\n`);
+    }
+  }
+
+  return `versioninfo\n{\n\t"editorversion" "400"\n\t"editorbuild" "8864"\n\t"mapversion" "1"\n\t"formatversion" "100"\n\t"prefab" "0"\n}\nvisgroups\n{\n}\nviewsettings\n{\n\t"bSnapToGrid" "1"\n\t"bShowGrid" "1"\n\t"bShowLogicalGrid" "0"\n\t"nGridSpacing" "16"\n\t"bShow3DGrid" "0"\n}\nworld\n{\n\t"id" "1"\n\t"mapversion" "1"\n\t"classname" "worldspawn"\n\t"skyname" "painted"\n${solids.join("")}}\n${entities.join("")}`;
+}
+</script>
+</body>
+</html>
