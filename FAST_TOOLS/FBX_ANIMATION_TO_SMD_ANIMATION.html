@@ -1,0 +1,2913 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Source Anim Studio</title>
+<style>
+:root{
+  --bg:#14161a; --panel:#1c1f26; --panel2:#232733; --border:#2e3342;
+  --text:#e3e6ee; --muted:#8b92a5; --accent:#ff8a1f; --accent2:#3b82f6;
+  --ok:#32c36c; --err:#ef4444;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:13px/1.4 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+
+/* Верхняя панель */
+header{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--border)}
+header h1{font-size:15px;margin:0;font-weight:600}
+header h1 span{color:var(--accent)}
+header .sp{flex:1}
+.badge{font-size:11px;color:var(--muted);border:1px solid var(--border);border-radius:10px;padding:2px 8px}
+
+/* Основная сетка */
+main{flex:1;display:grid;grid-template-columns:240px 1fr 360px;min-height:0}
+aside,section.right{background:var(--panel);min-height:0;display:flex;flex-direction:column}
+aside{border-right:1px solid var(--border)}
+section.right{border-left:1px solid var(--border)}
+.title{padding:8px 12px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--border)}
+
+/* Кнопки и поля */
+button{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:#1a1000;font-weight:600}
+button.small{padding:2px 7px;font-size:12px}
+input[type=text],input[type=number],select{width:100%;background:#12141a;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 7px;font:inherit}
+input:focus,select:focus{outline:none;border-color:var(--accent2)}
+label{display:block;color:var(--muted);font-size:11px;margin:8px 0 3px}
+.row{display:flex;gap:6px}
+.row>*{flex:1;min-width:0}
+.check{display:flex;align-items:center;gap:6px;margin-top:8px;color:var(--text);font-size:13px}
+.check input{width:auto}
+
+/* Файлы (левая колонка) */
+#dropzone{margin:10px;border:2px dashed var(--border);border-radius:8px;padding:16px 8px;text-align:center;color:var(--muted);transition:.15s}
+#dropzone.over{border-color:var(--accent);color:var(--accent);background:rgba(255,138,31,.07)}
+#dropzone small{display:block;margin-top:4px;font-size:11px}
+#fileList{flex:1;overflow:auto;padding:0 10px 10px;margin:0;list-style:none}
+#fileList li{display:flex;align-items:center;gap:6px;padding:6px;border:1px solid var(--border);border-radius:6px;margin-bottom:5px;background:var(--panel2)}
+#fileList .ext{font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;background:#000;color:var(--accent)}
+#fileList .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fileList .size{color:var(--muted);font-size:11px}
+.empty{color:var(--muted);text-align:center;padding:16px 8px;font-size:12px}
+
+/* Центр: вьюпорт */
+.center{display:flex;flex-direction:column;min-width:0;min-height:0}
+#viewport{flex:1;position:relative;background:radial-gradient(circle at 50% 40%,#252a38,#101218);min-height:0}
+#viewport .ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);pointer-events:none;text-align:center}
+#viewport .ph b{font-size:16px;color:var(--text);margin-bottom:6px}
+.vp-tools{position:absolute;top:10px;left:10px;display:flex;gap:6px}
+.vp-info{position:absolute;bottom:8px;left:10px;font-size:11px;color:var(--muted)}
+
+/* Таймлайн */
+#timeline{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);border-top:1px solid var(--border)}
+#timeline input[type=range]{flex:1;accent-color:var(--accent)}
+#frameInfo{min-width:90px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* Вкладки справа */
+.tabs{display:flex;border-bottom:1px solid var(--border);background:var(--panel)}
+.tab{flex:1;padding:9px 4px;text-align:center;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;user-select:none}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.panels{flex:1;overflow:auto;min-height:0}
+.panel{display:none;padding:12px}
+.panel.active{display:block}
+.panel h3{margin:0 0 8px;font-size:13px}
+.hint{color:var(--muted);font-size:12px;margin:6px 0}
+.box{border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:10px;background:var(--panel2)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;align-items:center;gap:6px;padding:6px;border:1px solid var(--border);border-radius:6px;margin-bottom:5px}
+.list li.sel{border-color:var(--accent)}
+.list .name{flex:1}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+
+/* Лог и тосты */
+#log{height:90px;overflow:auto;background:#0d0f13;border-top:1px solid var(--border);padding:6px 12px;font:11px/1.5 Consolas,monospace;color:var(--muted)}
+#log .ok{color:var(--ok)} #log .err{color:var(--err)}
+#toast{position:fixed;right:16px;bottom:110px;display:flex;flex-direction:column;gap:6px;z-index:10}
+.t{background:var(--panel2);border:1px solid var(--border);border-left:3px solid var(--accent);padding:8px 12px;border-radius:6px;animation:in .2s}
+.t.err{border-left-color:var(--err)}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+
+@media(max-width:1000px){
+  main{grid-template-columns:1fr;grid-template-rows:auto 50vh auto;overflow:auto}
+  body{overflow:auto}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Source <span>Anim Studio</span></h1>
+  <span class="badge">Garry's Mod · SMD / QC</span>
+  <div class="sp"></div>
+  <button id="btnClear">Очистить всё</button>
+</header>
+
+<main>
+  <!-- ЛЕВАЯ КОЛОНКА: ФАЙЛЫ -->
+  <aside>
+    <div class="title">Файлы проекта</div>
+    <div id="dropzone">
+      Перетащите файлы сюда
+      <small>fbx · obj · smd · qc</small>
+      <div style="margin-top:8px"><button id="btnPick">Выбрать файлы</button></div>
+      <input type="file" id="fileInput" multiple accept=".fbx,.obj,.smd,.qc" hidden>
+    </div>
+    <ul id="fileList"></ul>
+  </aside>
+
+  <!-- ЦЕНТР: 3D + ТАЙМЛАЙН -->
+  <div class="center">
+    <div id="viewport">
+      <div class="vp-tools">
+        <button class="small" id="btnSkel" disabled>Скелет</button>
+        <button class="small" id="btnMesh" disabled>Модель</button>
+        <button class="small" id="btnGrid" disabled>Сетка</button>
+        <button class="small" id="btnCam" disabled>Сброс камеры</button>
+      </div>
+      <div class="ph">
+        <b>3D-просмотр</b>
+        <span>Будет добавлен на следующем этапе (three.js)</span>
+      </div>
+      <div class="vp-info" id="vpInfo">Костей: 0 · Анимация: —</div>
+    </div>
+    <div id="timeline">
+      <button id="btnPlay" disabled>▶ Играть</button>
+      <button id="btnStop" disabled>■ Стоп</button>
+      <input type="range" id="frameSlider" min="0" max="0" value="0" disabled>
+      <span id="frameInfo">0 / 0</span>
+    </div>
+    <div id="log"></div>
+  </div>
+
+  <!-- ПРАВАЯ КОЛОНКА: ВКЛАДКИ -->
+  <section class="right">
+    <div class="tabs" id="tabs">
+      <div class="tab active" data-tab="model">Модель</div>
+      <div class="tab" data-tab="anims">Анимации</div>
+      <div class="tab" data-tab="mixamo">Mixamo</div>
+      <div class="tab" data-tab="qc">QC</div>
+      <div class="tab" data-tab="lua">Lua</div>
+    </div>
+
+    <div class="panels">
+
+      <!-- МОДЕЛЬ -->
+      <div class="panel active" id="panel-model">
+        <h3>Внешний вид (модель)</h3>
+        <div class="box">
+          <label>Источник модели</label>
+          <select id="modelSource">
+            <option value="default">Тестовая (генерируется автоматически)</option>
+            <option value="external">Своя SMD из загруженных файлов</option>
+          </select>
+          <label>Файл SMD</label>
+          <select id="modelFile" disabled><option>— нет SMD файлов —</option></select>
+          <label>Масштаб модели</label>
+          <input type="number" id="modelScale" value="1" step="0.1">
+          <div class="btns"><button class="primary" id="btnApplyModel" disabled>Применить</button></div>
+        </div>
+        <div class="hint">Скелет по умолчанию: Valve (ValveBiped.Bip01_*, 57 костей).</div>
+      </div>
+
+      <!-- АНИМАЦИИ -->
+      <div class="panel" id="panel-anims">
+        <h3>Анимации</h3>
+        <div class="btns" style="margin:0 0 10px"><button id="btnAddAnim">+ Добавить из файлов</button></div>
+        <ul class="list" id="animList"><li class="empty" style="display:block;border:none">Анимаций пока нет</li></ul>
+
+        <div class="box" style="margin-top:10px">
+          <h3>Параметры выбранной</h3>
+          <label>Имя ($sequence)</label>
+          <input type="text" id="animName" placeholder="my_anim" disabled>
+          <div class="row">
+            <div><label>FPS (кадров/сек)</label><input type="number" id="animFps" value="30" min="1" disabled></div>
+            <div><label>Скорость (множитель)</label><input type="number" id="animSpeed" value="1" step="0.1" disabled></div>
+          </div>
+          <label>Позиция (x, y, z)</label>
+          <div class="grid3">
+            <input type="number" id="posX" value="0" step="0.1" disabled>
+            <input type="number" id="posY" value="0" step="0.1" disabled>
+            <input type="number" id="posZ" value="0" step="0.1" disabled>
+          </div>
+          <label>Поворот (x, y, z, градусы)</label>
+          <div class="grid3">
+            <input type="number" id="rotX" value="0" disabled>
+            <input type="number" id="rotY" value="0" disabled>
+            <input type="number" id="rotZ" value="0" disabled>
+          </div>
+          <label class="check"><input type="checkbox" id="animLoop" disabled> Зациклить (loop)</label>
+          <div class="btns">
+            <button class="primary" id="btnSaveAnim" disabled>Сохранить</button>
+            <button id="btnDelAnim" disabled>Удалить</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MIXAMO -->
+      <div class="panel" id="panel-mixamo">
+        <h3>Mixamo → Valve</h3>
+        <div class="box">
+          <label>Файл Mixamo (FBX)</label>
+          <select id="mixFile" disabled><option>— нет FBX файлов —</option></select>
+          <div class="row">
+            <div><label>Масштаб</label><input type="number" id="mixScale" value="1" step="0.1"></div>
+            <div><label>FPS</label><input type="number" id="mixFps" value="30" min="1"></div>
+          </div>
+          <label>Имя анимации</label>
+          <input type="text" id="mixName" placeholder="mixamo_anim">
+          <label class="check"><input type="checkbox" id="mixLoop"> Зациклить</label>
+          <div class="btns">
+            <button class="primary" id="btnConvert" disabled>Конвертировать в SMD</button>
+            <button id="btnDlMix" disabled>Скачать SMD + QC</button>
+          </div>
+        </div>
+        <div class="hint">Кости Mixamo будут переименованы в ValveBiped.Bip01_*</div>
+      </div>
+
+      <!-- QC -->
+      <div class="panel" id="panel-qc">
+        <h3>Редактор QC</h3>
+        <div class="box">
+          <label>Загруженный QC</label>
+          <select id="qcFile" disabled><option>— нет QC файлов —</option></select>
+          <div class="btns"><button id="btnLoadQc" disabled>Открыть</button></div>
+        </div>
+        <h3>Sequence в QC</h3>
+        <ul class="list" id="qcSeqList"><li class="empty" style="display:block;border:none">QC не открыт</li></ul>
+        <div class="btns">
+          <button id="btnQcAdd" disabled>+ Добавить анимацию</button>
+          <button class="primary" id="btnQcSave" disabled>Скачать QC</button>
+        </div>
+      </div>
+
+      <!-- LUA -->
+      <div class="panel" id="panel-lua">
+        <h3>Lua для Garry's Mod</h3>
+        <div class="box">
+          <label>Имя файла</label>
+          <input type="text" id="luaName" value="anim_menu.lua">
+          <label>Цели</label>
+          <label class="check"><input type="checkbox" id="luaNpc" checked> NPC</label>
+          <label class="check"><input type="checkbox" id="luaRag" checked> Рэгдоллы</label>
+          <label>Анимации в меню</label>
+          <div class="hint" id="luaAnimHint">Список появится после создания анимаций</div>
+          <div class="btns"><button class="primary" id="btnLua" disabled>Скачать .lua</button></div>
+        </div>
+        <div class="hint">Положить в <code>garrysmod/lua/autorun/client/</code>.<br>В C-меню появятся кнопки «Запустить» и «Остановить».</div>
+      </div>
+
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/fflate@0.6.9/umd/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
+
+<div id="toast"></div>
+
+<script>
+/* ========== Общее состояние (будет расширяться на следующих этапах) ========== */
+const App = {
+  files: [],        // {id, name, ext, size, data:ArrayBuffer}
+  anims: [],        // будет на этапе 3
+  nextId: 1
+};
+
+const $ = id => document.getElementById(id);
+const ALLOWED = ['fbx','obj','smd','qc'];
+
+/* ========== Лог и уведомления ========== */
+function log(msg, type=''){
+  const d = document.createElement('div');
+  if(type) d.className = type;
+  d.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  $('log').appendChild(d);
+  $('log').scrollTop = 1e9;
+}
+function toast(msg, isErr=false){
+  const t = document.createElement('div');
+  t.className = 't' + (isErr ? ' err' : '');
+  t.textContent = msg;
+  $('toast').appendChild(t);
+  setTimeout(()=>t.remove(), 3000);
+}
+
+/* ========== Вкладки ========== */
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.onclick = ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    $('panel-'+tab.dataset.tab).classList.add('active');
+  };
+});
+
+/* ========== Работа с файлами ========== */
+const fmtSize = n => n<1024 ? n+' Б' : n<1048576 ? (n/1024).toFixed(1)+' КБ' : (n/1048576).toFixed(1)+' МБ';
+const getExt = name => (name.split('.').pop() || '').toLowerCase();
+
+async function addFiles(fileList){
+  for(const f of fileList){
+    const ext = getExt(f.name);
+    if(!ALLOWED.includes(ext)){
+      toast('Формат не поддерживается: '+f.name, true);
+      log('Пропущен файл: '+f.name, 'err');
+      continue;
+    }
+    try{
+      const data = await f.arrayBuffer();
+      App.files.push({id: App.nextId++, name: f.name, ext, size: f.size, data});
+	  analyzeFile(App.files[App.files.length-1]);
+      log('Загружен: '+f.name+' ('+fmtSize(f.size)+')', 'ok');
+    }catch(e){
+      log('Ошибка чтения '+f.name+': '+e.message, 'err');
+    }
+  }
+  renderFiles();
+  refreshSelects();
+}
+
+function downloadFile(file){
+  const url = URL.createObjectURL(new Blob([file.data]));
+  const a = document.createElement('a');
+  a.href = url; a.download = file.name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 1000);
+}
+
+function removeFile(id){
+  App.files = App.files.filter(f=>f.id!==id);
+  renderFiles();
+  refreshSelects();
+}
+
+function renderFiles(){
+  const ul = $('fileList');
+  ul.innerHTML = '';
+  if(!App.files.length){
+    ul.innerHTML = '<li class="empty" style="display:block;border:none;background:none">Файлов нет</li>';
+    return;
+  }
+  for(const f of App.files){
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="ext">${f.ext.toUpperCase()}</span>
+      <span class="name" title="${f.name}">${f.name}</span>
+      <span class="size">${fmtSize(f.size)}</span>
+      <button class="small" data-act="dl" title="Скачать">⬇</button>
+      <button class="small" data-act="rm" title="Удалить">✕</button>`;
+    li.querySelector('[data-act=dl]').onclick = ()=>downloadFile(f);
+    li.querySelector('[data-act=rm]').onclick = ()=>removeFile(f.id);
+    ul.appendChild(li);
+  }
+}
+
+/* Обновляем выпадающие списки в зависимости от загруженных файлов */
+function fillSelect(sel, exts, emptyText){
+  const list = App.files.filter(f=>exts.includes(f.ext));
+  sel.innerHTML = '';
+  if(!list.length){
+    sel.innerHTML = `<option>${emptyText}</option>`;
+    sel.disabled = true;
+    return;
+  }
+  sel.disabled = false;
+  for(const f of list){
+    const o = document.createElement('option');
+    o.value = f.id; o.textContent = f.name;
+    sel.appendChild(o);
+  }
+}
+function refreshSelects(){
+  fillSelect($('modelFile'), ['smd'], '— нет SMD файлов —');
+  fillSelect($('mixFile'),   ['fbx'], '— нет FBX файлов —');
+  fillSelect($('qcFile'),    ['qc'],  '— нет QC файлов —');
+  $('btnLoadQc').disabled = $('qcFile').disabled;
+}
+
+/* ========== Drag & Drop и кнопка выбора ========== */
+const dz = $('dropzone');
+$('btnPick').onclick = ()=>$('fileInput').click();
+$('fileInput').onchange = e=>{ addFiles(e.target.files); e.target.value=''; };
+['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev, e=>{e.preventDefault(); dz.classList.add('over');}));
+['dragleave','drop'].forEach(ev=>dz.addEventListener(ev, e=>{e.preventDefault(); dz.classList.remove('over');}));
+dz.addEventListener('drop', e=>addFiles(e.dataTransfer.files));
+// Чтобы браузер не открывал файл при случайном бросании мимо зоны
+window.addEventListener('dragover', e=>e.preventDefault());
+window.addEventListener('drop', e=>e.preventDefault());
+
+/* ========== Прочее ========== */
+$('btnClear').onclick = ()=>{
+  if(!App.files.length || confirm('Удалить все загруженные файлы?')){
+    App.files = [];
+    renderFiles(); refreshSelects();
+    log('Проект очищен');
+  }
+};
+
+/* Заглушки для будущих этапов */
+$('modelSource').onchange = e=>{
+  if(e.target.value==='external' && !App.files.some(f=>f.ext==='smd'))
+    toast('Сначала загрузите SMD файл', true);
+};
+
+/* ==========================================================
+   ЭТАП 2: ПАРСЕРЫ SMD / QC, СКЕЛЕТ VALVE
+   ========================================================== */
+
+/* ---------- Утилиты ---------- */
+function decodeText(buf){
+  let s = new TextDecoder('utf-8').decode(buf);
+  if(s.charCodeAt(0) === 0xFEFF) s = s.slice(1); // BOM
+  return s;
+}
+function downloadText(name, text){
+  const url = URL.createObjectURL(new Blob([text], {type:'text/plain'}));
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 1000);
+}
+
+/* ==========================================================
+   SMD
+   Структура: { nodes:[{id,name,parent}],
+                frames:[{time, pose:[ [px,py,pz,rx,ry,rz], ... ]}],   pose[id]
+                triangles:[{material, verts:[{bone,pos,norm,uv,links:[[bone,weight]]}]}] }
+   ========================================================== */
+function parseSMD(text){
+  const smd = {nodes:[], frames:[], triangles:[]};
+  const lines = text.split(/\r?\n/);
+  let section = '', cur = null, i = 0;
+
+  while(i < lines.length){
+    const line = lines[i++].trim();
+    if(!line || line.startsWith('//')) continue;
+    if(/^version\s/i.test(line)) continue;
+
+    if(line === 'end'){ section = ''; continue; }
+    if(['nodes','skeleton','triangles','vertexanimation'].includes(line)){ section = line; continue; }
+
+    if(section === 'nodes'){
+      const m = line.match(/^(-?\d+)\s+"(.*)"\s+(-?\d+)/);
+      if(m) smd.nodes.push({id:+m[1], name:m[2], parent:+m[3]});
+    }
+    else if(section === 'skeleton'){
+      if(line.startsWith('time')){
+        cur = {time: parseInt(line.split(/\s+/)[1]) || 0, pose: []};
+        smd.frames.push(cur);
+      } else if(cur){
+        const t = line.split(/\s+/);
+        if(t.length >= 7){
+          cur.pose[+t[0]] = [+t[1],+t[2],+t[3],+t[4],+t[5],+t[6]];
+        }
+      }
+    }
+    else if(section === 'triangles'){
+      const tri = {material: line, verts: []};
+      while(tri.verts.length < 3 && i < lines.length){
+        const l = lines[i++].trim();
+        if(!l) continue;
+        if(l === 'end'){ i--; break; }
+        tri.verts.push(parseSMDVertex(l));
+      }
+      if(tri.verts.length === 3) smd.triangles.push(tri);
+    }
+    // vertexanimation пропускаем
+  }
+  if(!smd.nodes.length) throw new Error('В файле нет секции nodes');
+  return smd;
+}
+
+function parseSMDVertex(l){
+  const t = l.split(/\s+/);
+  const n = t.map(Number);
+  const v = {bone:n[0], pos:[n[1],n[2],n[3]], norm:[n[4],n[5],n[6]], uv:[n[7],n[8]], links:[]};
+  if(t.length > 9){
+    const cnt = n[9];
+    for(let k=0; k<cnt; k++) v.links.push([n[10+k*2], n[11+k*2]]);
+  }
+  if(!v.links.length) v.links = [[v.bone, 1]];
+  return v;
+}
+
+function writeSMD(smd){
+  const f = x => (+x).toFixed(6);
+  const out = ['version 1', 'nodes'];
+  for(const n of smd.nodes) out.push(`${n.id} "${n.name}" ${n.parent}`);
+  out.push('end', 'skeleton');
+  for(const fr of smd.frames){
+    out.push('time ' + fr.time);
+    fr.pose.forEach((p,id)=>{ if(p) out.push(id + ' ' + p.map(f).join(' ')); });
+  }
+  out.push('end');
+  if(smd.triangles.length){
+    out.push('triangles');
+    for(const t of smd.triangles){
+      out.push(t.material);
+      for(const v of t.verts){
+        out.push(`${v.bone} ${v.pos.map(f).join(' ')} ${v.norm.map(f).join(' ')} ${v.uv.map(f).join(' ')} ` +
+                 `${v.links.length} ` + v.links.map(l=>l[0]+' '+f(l[1])).join(' '));
+      }
+    }
+    out.push('end');
+  }
+  return out.join('\n') + '\n';
+}
+
+/* Краткая информация о SMD */
+function smdInfo(smd){
+  const kind = smd.triangles.length ? 'модель (reference)'
+             : smd.frames.length > 1 ? 'анимация'
+             : 'скелет (1 кадр)';
+  const names = new Set(smd.nodes.map(n=>n.name));
+  let match = 0;
+  for(const n of VALVE_SMD.nodes) if(names.has(n.name)) match++;
+  return {kind, bones: smd.nodes.length, frames: smd.frames.length,
+          tris: smd.triangles.length, valveMatch: match};
+}
+
+/* Проверка корректности: возвращает массив предупреждений */
+function validateSMD(smd){
+  const w = [];
+  const ids = new Set(smd.nodes.map(n=>n.id));
+  for(const n of smd.nodes){
+    if(n.parent !== -1 && !ids.has(n.parent)) w.push(`Кость ${n.id} "${n.name}": родитель ${n.parent} не существует`);
+    if(n.parent >= n.id) w.push(`Кость ${n.id} "${n.name}": родитель ${n.parent} должен идти раньше`);
+  }
+  smd.frames.forEach((fr,k)=>{
+    for(const n of smd.nodes) if(!fr.pose[n.id]){ w.push(`Кадр ${fr.time}: нет позы для кости ${n.id}`); break; }
+  });
+  return w;
+}
+
+/* ==========================================================
+   Скелет Valve (ValveBiped), 57 костей, референс-поза
+   ========================================================== */
+const VALVE_SMD_TEXT = `version 1
+nodes
+0 "ValveBiped.Bip01_Pelvis" -1
+1 "ValveBiped.Bip01_Spine" 0
+2 "ValveBiped.Bip01_Spine1" 1
+3 "ValveBiped.Bip01_Spine2" 2
+4 "ValveBiped.Bip01_Spine4" 3
+5 "ValveBiped.Bip01_Neck1" 4
+6 "ValveBiped.Bip01_Head1" 5
+7 "ValveBiped.forward" 6
+8 "ValveBiped.Bip01_R_Clavicle" 4
+9 "ValveBiped.Bip01_R_UpperArm" 8
+10 "ValveBiped.Bip01_R_Forearm" 9
+11 "ValveBiped.Bip01_R_Hand" 10
+12 "ValveBiped.Anim_Attachment_RH" 11
+13 "ValveBiped.Bip01_R_Finger4" 11
+14 "ValveBiped.Bip01_R_Finger41" 13
+15 "ValveBiped.Bip01_R_Finger42" 14
+16 "ValveBiped.Bip01_R_Finger3" 11
+17 "ValveBiped.Bip01_R_Finger31" 16
+18 "ValveBiped.Bip01_R_Finger32" 17
+19 "ValveBiped.Bip01_R_Finger2" 11
+20 "ValveBiped.Bip01_R_Finger21" 19
+21 "ValveBiped.Bip01_R_Finger22" 20
+22 "ValveBiped.Bip01_R_Finger1" 11
+23 "ValveBiped.Bip01_R_Finger11" 22
+24 "ValveBiped.Bip01_R_Finger12" 23
+25 "ValveBiped.Bip01_R_Finger0" 11
+26 "ValveBiped.Bip01_R_Finger01" 25
+27 "ValveBiped.Bip01_R_Finger02" 26
+28 "ValveBiped.Physgun_attachment" 11
+29 "ValveBiped.Bip01_L_Clavicle" 4
+30 "ValveBiped.Bip01_L_UpperArm" 29
+31 "ValveBiped.Bip01_L_Forearm" 30
+32 "ValveBiped.Bip01_L_Hand" 31
+33 "ValveBiped.Anim_Attachment_LH" 32
+34 "ValveBiped.Bip01_L_Finger4" 32
+35 "ValveBiped.Bip01_L_Finger41" 34
+36 "ValveBiped.Bip01_L_Finger42" 35
+37 "ValveBiped.Bip01_L_Finger3" 32
+38 "ValveBiped.Bip01_L_Finger31" 37
+39 "ValveBiped.Bip01_L_Finger32" 38
+40 "ValveBiped.Bip01_L_Finger2" 32
+41 "ValveBiped.Bip01_L_Finger21" 40
+42 "ValveBiped.Bip01_L_Finger22" 41
+43 "ValveBiped.Bip01_L_Finger1" 32
+44 "ValveBiped.Bip01_L_Finger11" 43
+45 "ValveBiped.Bip01_L_Finger12" 44
+46 "ValveBiped.Bip01_L_Finger0" 32
+47 "ValveBiped.Bip01_L_Finger01" 46
+48 "ValveBiped.Bip01_L_Finger02" 47
+49 "ValveBiped.Bip01_R_Thigh" 0
+50 "ValveBiped.Bip01_R_Calf" 49
+51 "ValveBiped.Bip01_R_Foot" 50
+52 "ValveBiped.Bip01_R_Toe0" 51
+53 "ValveBiped.Bip01_L_Thigh" 0
+54 "ValveBiped.Bip01_L_Calf" 53
+55 "ValveBiped.Bip01_L_Foot" 54
+56 "ValveBiped.Bip01_L_Toe0" 55
+end
+skeleton
+time 0
+0 -0.000005 -0.533615 38.566917 1.570796 0 0
+1 0.000005 3.345132 -2.981901 1.570796 0.086294 1.570796
+2 4.018316 0.000005 0 0 0 -0.02925
+3 3.51855 0.000031 -0.000001 0 0 0.100348
+4 8.942645 -0.000023 -0.000002 0 0 0.194095
+5 3.307274 -0.000009 0 3.14159 0 0.400474
+6 3.593722 -0.00001 0 0 -0.000001 0.406578
+7 1.999987 -2.999992 0 -1.570795 0 -1.326443
+8 2.033356 1.000769 -1.937611 1.473118 1.855075 -0.198642
+9 6.028143 -0.000008 0.000001 1.639476 -0.008067 -0.586846
+10 11.692549 -0.000024 -0.000006 0.000009 -0.000001 -0.060372
+11 11.481696 -0.000018 -0.000001 -1.564941 0.106608 0.044197
+12 2.67608 -1.712447 -0.000014 -1.570794 -0.000003 -1.570908
+13 3.859673 -0.132576 1.193087 0.479134 -0.15855 -0.879037
+14 1.312568 -0.000009 -0.000006 0 -0.011927 -0.439681
+15 0.729368 0.000006 0.000001 0 -0.006133 -0.244273
+16 3.942286 0.050314 0.431021 0.154995 -0.079308 -0.8102
+17 1.539094 -0.000009 -0.000008 -0.000002 -0.005851 -0.247776
+18 1.196328 -0.000005 -0.000003 -0.000002 -0.009659 -0.430765
+19 3.883653 -0.050331 -0.431065 -0.085909 -0.026404 -0.587694
+20 1.719576 -0.000014 -0.000007 -0.000001 -0.007975 -0.366435
+21 1.209182 -0.000009 -0.000005 -0.000001 -0.00446 -0.216377
+22 3.859807 -0.14895 -1.331304 -0.354422 0.03857 -0.532004
+23 1.719428 0.000004 -0.000004 0 -0.006617 -0.362966
+24 1.099662 -0.000012 -0.000006 -0.000002 -0.004205 -0.244317
+25 0.806003 -0.359845 -1.318339 1.204189 0.673614 -0.793962
+26 1.78978 -0.000013 -0.000008 0.000004 -0.0063 0.228552
+27 1.207004 -0.000006 0.000003 0.000004 -0.009619 0.362908
+28 3.37449 -2.124251 0.498285 -0.0193 -3.117649 0.762496
+29 2.033349 1.000764 1.93766 -1.54496 -1.855077 -0.198629
+30 6.028147 0.000001 0.000007 -1.57961 0.047801 -0.585174
+31 11.692552 -0.000014 0.000001 -0.000007 0 -0.060377
+32 11.481675 0.000044 -0.000025 1.573188 -0.106615 0.044199
+33 2.676085 -1.71245 0.000008 1.570791 -0.000002 1.570605
+34 3.859719 -0.142408 -1.191964 -0.479142 0.152185 -0.879878
+35 1.31256 0.000016 0 -0.000005 0.00967 -0.439708
+36 0.729359 -0.000001 0.000003 0.000003 0.004967 -0.244306
+37 3.942325 0.046767 -0.431432 -0.155012 0.073326 -0.81065
+38 1.539094 0 0 0 0.004462 -0.247794
+39 1.196334 -0.000013 0.000002 0.000002 0.007354 -0.430811
+40 3.883696 -0.046782 0.431455 0.085903 0.021835 -0.587859
+41 1.71957 -0.000011 0.000014 0.000004 0.005511 -0.366484
+42 1.209172 -0.000002 0.000002 0.000001 0.003076 -0.216407
+43 3.859865 -0.13796 1.33248 0.354449 -0.042752 -0.53172
+44 1.719429 0.000007 0 0.000001 0.004081 -0.363003
+45 1.099668 -0.000008 0.000008 0.000001 0.002592 -0.244334
+46 0.80605 -0.34893 1.321263 -1.206855 -0.679485 -0.789308
+47 1.789786 -0.000019 -0.000002 0.000001 0.007386 0.228523
+48 1.207005 -0.000008 0.000001 0.000002 0.011264 0.362847
+49 -3.890452 0.000007 0.000007 -1.570796 0.051846 -1.576021
+50 17.848152 -0.000022 -0.000004 0.000001 0 0.034181
+51 16.525246 0.00008 -0.000003 0.038611 0.040779 -1.071629
+52 6.879456 0.000013 0.000002 -0.081333 -0.002951 -0.584369
+53 3.890452 0 -0.000003 -1.570796 0.051846 -1.565574
+54 17.848148 -0.000129 -0.000003 -0.000001 0 0.03419
+55 16.525234 0.000044 -0.000002 -0.027915 -0.040782 -1.071633
+56 6.879445 -0.000018 0 -0.0073 -0.002951 -0.584378
+end
+`;
+const VALVE_SMD = parseSMD(VALVE_SMD_TEXT);
+const VALVE_BONE_ID = Object.fromEntries(VALVE_SMD.nodes.map(n=>[n.name, n.id]));
+
+/* ==========================================================
+   QC
+   Токены: {t:'str'|'word'|'{'|'}', v}
+   Команда: {cmd:'$sequence', args:[токены], body:[токены]|null, seq?:{...}}
+   seq: {name, files:[строки], fps:число|null, loop:bool, rest:[токены]}
+   Комментарии при записи теряются.
+   ========================================================== */
+function tokenizeQC(text){
+  const toks = []; let i = 0; const n = text.length;
+  while(i < n){
+    const c = text[i];
+    if(/\s/.test(c)){ i++; continue; }
+    if(c==='/' && text[i+1]==='/'){ while(i<n && text[i]!=='\n') i++; continue; }
+    if(c==='/' && text[i+1]==='*'){ const e = text.indexOf('*/', i+2); i = e<0 ? n : e+2; continue; }
+    if(c==='{' || c==='}'){ toks.push({t:c, v:c}); i++; continue; }
+    if(c==='"'){
+      let j = i+1; while(j<n && text[j]!=='"') j++;
+      toks.push({t:'str', v:text.slice(i+1, j)}); i = j+1; continue;
+    }
+    let j = i; while(j<n && !/[\s{}"]/.test(text[j])) j++;
+    toks.push({t:'word', v:text.slice(i, j)}); i = j;
+  }
+  return toks;
+}
+
+function parseQC(text){
+  const toks = tokenizeQC(text), commands = [];
+  let i = 0;
+  while(i < toks.length){
+    const t = toks[i];
+    if(!(t.t==='word' && t.v[0]==='$')){ i++; continue; }
+    const cmd = {cmd: t.v.toLowerCase(), args: [], body: null};
+    i++;
+    while(i < toks.length){
+      const x = toks[i];
+      if(x.t==='word' && x.v[0]==='$') break;
+      if(x.t==='{'){
+        let depth = 1; i++;
+        const body = [];
+        while(i < toks.length){
+          const y = toks[i];
+          if(y.t==='{') depth++;
+          else if(y.t==='}'){ depth--; if(depth===0){ i++; break; } }
+          body.push(y); i++;
+        }
+        cmd.body = (cmd.body || []).concat(body);
+        continue;
+      }
+      cmd.args.push(x); i++;
+    }
+    if(cmd.cmd === '$sequence') cmd.seq = structureSequence(cmd);
+    commands.push(cmd);
+  }
+  return {commands};
+}
+
+function structureSequence(cmd){
+  const all = [...cmd.args, ...(cmd.body || [])];
+  const seq = {name: all[0] ? all[0].v : 'unnamed', files: [], fps: null, loop: false, rest: []};
+  let j = 1;
+  while(j < all.length){
+    const t = all[j];
+    if(t.t==='str' || (t.t==='word' && /\.(smd|dmx|fbx|obj)$/i.test(t.v))){ seq.files.push(t.v); j++; }
+    else break;
+  }
+  for(; j < all.length; j++){
+    const t = all[j], low = t.t==='word' ? t.v.toLowerCase() : '';
+    if(low==='fps' && all[j+1]){ seq.fps = parseFloat(all[j+1].v); j++; }
+    else if(low==='loop') seq.loop = true;
+    else seq.rest.push(t);
+  }
+  return seq;
+}
+
+const tokText = t => t.t==='str' ? `"${t.v}"` : t.v;
+const qStr = v => `"${v}"`;
+
+function writeSequence(s){
+  const head = '$sequence ' + qStr(s.name) + s.files.map(f=>' '+qStr(f)).join('');
+  const opts = [];
+  if(s.fps != null && !isNaN(s.fps)) opts.push('fps ' + s.fps);
+  if(s.loop) opts.push('loop');
+  if(s.rest.length) opts.push(s.rest.map(tokText).join(' '));
+  return opts.length ? head + ' {\n' + opts.map(o=>'\t'+o).join('\n') + '\n}' : head;
+}
+
+function writeQC(qc){
+  let out = '';
+  for(const c of qc.commands){
+    if(c.seq){ out += writeSequence(c.seq) + '\n'; continue; }
+    out += c.cmd + (c.args.length ? ' ' + c.args.map(tokText).join(' ') : '');
+    if(c.body) out += ' {\n\t' + c.body.map(tokText).join(' ') + '\n}';
+    out += '\n';
+  }
+  return out;
+}
+
+/* Работа с sequence внутри QC */
+const qcSequences = qc => qc.commands.filter(c=>c.seq).map(c=>c.seq);
+function qcAddSequence(qc, seq){   // seq: {name, files:[...], fps, loop, rest:[]}
+  let idx = -1;
+  qc.commands.forEach((c,k)=>{ if(c.seq) idx = k; });
+  const cmd = {cmd:'$sequence', args:[], body:null, seq:{rest:[], loop:false, fps:null, ...seq}};
+  if(idx < 0) qc.commands.push(cmd); else qc.commands.splice(idx+1, 0, cmd);
+}
+function qcRemoveSequence(qc, seq){ qc.commands = qc.commands.filter(c=>c.seq !== seq); }
+
+/* Создание нового QC с нуля */
+function makeQC({modelName='custom/model.mdl', refSmd='ref.smd', cdmaterials='models/', sequences=[]} = {}){
+  const S = v => ({t:'str', v});
+  const qc = {commands:[
+    {cmd:'$modelname',   args:[S(modelName)], body:null},
+    {cmd:'$body',        args:[S('studio'), S(refSmd)], body:null},
+    {cmd:'$cdmaterials', args:[S(cdmaterials)], body:null},
+    {cmd:'$surfaceprop', args:[S('flesh')], body:null}
+  ]};
+  if(!sequences.length) sequences = [{name:'idle', files:[refSmd], fps:1, loop:true}];
+  for(const s of sequences) qcAddSequence(qc, s);
+  return qc;
+}
+
+/* ==========================================================
+   Подключение к интерфейсу
+   ========================================================== */
+App.qc = null; App.qcName = 'model.qc';
+
+/* Вызывается при загрузке каждого файла */
+function analyzeFile(f){
+  try{
+    if(f.ext === 'smd'){
+      f.smd = parseSMD(decodeText(f.data));
+      const i = smdInfo(f.smd);
+      log(`SMD ${f.name}: ${i.kind}, костей ${i.bones}, кадров ${i.frames}, треугольников ${i.tris}, совпадение с Valve ${i.valveMatch}/${VALVE_SMD.nodes.length}`, 'ok');
+      validateSMD(f.smd).slice(0,5).forEach(w=>log('⚠ '+w, 'err'));
+    }
+    else if(f.ext === 'qc'){
+      f.qc = parseQC(decodeText(f.data));
+      log(`QC ${f.name}: команд ${f.qc.commands.length}, sequence ${qcSequences(f.qc).length}`, 'ok');
+    }
+  }catch(e){
+    log(`Ошибка разбора ${f.name}: ${e.message}`, 'err');
+    toast('Ошибка разбора: ' + f.name, true);
+  }
+}
+
+/* Вкладка QC: открыть, переименовать, удалить, скачать */
+function renderQcSeqs(){
+  const ul = $('qcSeqList'); ul.innerHTML = '';
+  if(!App.qc){ ul.innerHTML = '<li class="empty" style="display:block;border:none">QC не открыт</li>'; return; }
+  const seqs = qcSequences(App.qc);
+  if(!seqs.length){ ul.innerHTML = '<li class="empty" style="display:block;border:none">В QC нет $sequence</li>'; return; }
+  for(const s of seqs){
+    const li = document.createElement('li');
+    const name = document.createElement('span'); name.className = 'name';
+    name.textContent = s.name;
+    name.title = s.files.join(', ');
+    const meta = document.createElement('span'); meta.className = 'size';
+    meta.textContent = `${s.files[0] || '—'} · ${s.fps ?? '—'} fps${s.loop ? ' · loop' : ''}`;
+    const ren = document.createElement('button'); ren.className = 'small'; ren.textContent = '✎'; ren.title = 'Переименовать';
+    ren.onclick = ()=>{ const n = prompt('Новое имя:', s.name); if(n){ s.name = n.trim(); renderQcSeqs(); } };
+    const del = document.createElement('button'); del.className = 'small'; del.textContent = '✕'; del.title = 'Удалить';
+    del.onclick = ()=>{ qcRemoveSequence(App.qc, s); renderQcSeqs(); };
+    li.append(name, meta, ren, del);
+    ul.appendChild(li);
+  }
+}
+$('btnLoadQc').onclick = ()=>{
+  const f = App.files.find(x => x.id == $('qcFile').value);
+  if(!f){ toast('Выберите QC файл', true); return; }
+  try{
+    App.qc = parseQC(decodeText(f.data)); App.qcName = f.name;
+    $('btnQcSave').disabled = false;
+    renderQcSeqs();
+    log('Открыт QC: ' + f.name, 'ok');
+  }catch(e){ log('Ошибка QC: ' + e.message, 'err'); }
+};
+$('btnQcSave').onclick = ()=>{ if(App.qc) downloadText(App.qcName, writeQC(App.qc)); };
+
+/* Кнопка в «Модель»: скачать скелет Valve в виде SMD (для проверки записи) */
+(function(){
+  const btn = document.createElement('button');
+  btn.textContent = 'Скачать скелет Valve (SMD)';
+  btn.onclick = ()=>downloadText('valve_skeleton.smd', writeSMD(VALVE_SMD));
+  $('panel-model').querySelector('.btns').appendChild(btn);
+})();
+
+log(`Этап 2: парсеры готовы. Скелет Valve: ${VALVE_SMD.nodes.length} костей.`, 'ok');
+
+/* ==========================================================
+   ЭТАП 3: 3D-ПРОСМОТР (three.js)
+   Система координат Source: Z вверх, модель смотрит в +X.
+   Углы SMD (радианы) применяются в порядке Z*Y*X -> Euler 'ZYX'.
+   Скининг считается на CPU (для превью этого достаточно).
+   ========================================================== */
+const Viewer = (function(){
+  if(typeof THREE === 'undefined' || !THREE.OrbitControls){
+    log('three.js не загрузился (нет интернета?). Проверьте теги <script> перед основным кодом.', 'err');
+    return null;
+  }
+  THREE.Object3D.DefaultUp.set(0,0,1);
+
+  /* ---------- Сцена ---------- */
+  const vp = $('viewport');
+  let renderer;
+  try{ renderer = new THREE.WebGLRenderer({antialias:true}); }
+  catch(e){ log('WebGL недоступен: '+e.message, 'err'); return null; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+  const cv = renderer.domElement;
+  cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
+  vp.insertBefore(cv, vp.firstChild);
+  const ph = vp.querySelector('.ph'); if(ph) ph.remove();
+
+  const st = document.createElement('style');
+  st.textContent = '.vp-tools,.vp-info{z-index:2}.vp-tools button.on{border-color:var(--accent);color:var(--accent)}';
+  document.head.appendChild(st);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 10000);
+  camera.position.set(120,-120,80);
+  const controls = new THREE.OrbitControls(camera, cv);
+  controls.enableDamping = true;
+  controls.target.set(0,0,36);
+
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x444455, 0.9);
+  hemi.position.set(0,0,1);
+  scene.add(hemi);
+  const dl = new THREE.DirectionalLight(0xffffff, 0.8);
+  dl.position.set(60,-80,120);
+  scene.add(dl);
+
+  const grid = new THREE.GridHelper(400, 40, 0x555b6e, 0x2c3140);
+  grid.rotation.x = Math.PI/2;           // GridHelper лежит в XZ, нам нужна плоскость XY
+  const axes = new THREE.AxesHelper(20); // X красная, Y зелёная, Z синяя
+  scene.add(grid, axes);
+
+  const root = new THREE.Group();
+  scene.add(root);
+
+  function resize(){
+    const w = vp.clientWidth, h = vp.clientHeight;
+    if(!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w/h;
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(vp);
+  resize();
+
+  /* ---------- Состояние ---------- */
+  const S = {
+    skel:null, mesh:null, geom:null, mats:[], meshObj:null,
+    skelGroup:null, skelLines:null, skelPts:null,
+    world:[], skinM:null, tmp:new THREE.Matrix4(),
+    anim:null, animMap:null, animLabel:'', animFileId:'',
+    frame:0, acc:0, playing:false, fps:30,
+    modelFileId:null, modelLabel:'', auto:true,
+    show:{skel:true, mesh:true, grid:true}
+  };
+
+  /* ---------- Математика поз ---------- */
+  const _e = new THREE.Euler(), _q = new THREE.Quaternion(),
+        _p = new THREE.Vector3(), _s = new THREE.Vector3(1,1,1);
+  function poseMatrix(p, out){
+    _e.set(p[3], p[4], p[5], 'ZYX');
+    _q.setFromEuler(_e);
+    _p.set(p[0], p[1], p[2]);
+    return out.compose(_p, _q, _s);
+  }
+  function computeWorld(sk, localFn, out){
+    for(const i of sk.order){
+      poseMatrix(localFn(i), out[i]);
+      if(sk.parent[i] >= 0) out[i].premultiply(out[sk.parent[i]]);
+    }
+  }
+
+  function buildSkeleton(smd){
+    const nodes = smd.nodes, n = nodes.length;
+    const idToIdx = new Map(nodes.map((nd,i)=>[nd.id, i]));
+    const parent = nodes.map(nd => idToIdx.has(nd.parent) ? idToIdx.get(nd.parent) : -1);
+    const order = [], seen = new Array(n).fill(false);
+    const visit = i=>{ if(seen[i]) return; seen[i] = true; if(parent[i] >= 0) visit(parent[i]); order.push(i); };
+    for(let i=0; i<n; i++) visit(i);
+    const fr0 = smd.frames[0];
+    const refLocal = nodes.map(nd => (fr0 && fr0.pose[nd.id]) || [0,0,0,0,0,0]);
+    const sk = {nodes, n, idToIdx, parent, order, refLocal, names:nodes.map(x=>x.name),
+                refWorld:nodes.map(()=>new THREE.Matrix4()), invRef:null};
+    computeWorld(sk, i=>refLocal[i], sk.refWorld);
+    sk.invRef = sk.refWorld.map(m=>m.clone().invert());
+    return sk;
+  }
+
+  /* ---------- Геометрия из SMD ---------- */
+  function meshFromSMD(smd, idToIdx){
+    const tris = smd.triangles.slice().sort((a,b)=> a.material<b.material ? -1 : a.material>b.material ? 1 : 0);
+    const N = tris.length*3;
+    const pos = new Float32Array(N*3), nor = new Float32Array(N*3);
+    const bi = new Uint16Array(N*4), bw = new Float32Array(N*4);
+    const groups = []; let g = null, k = 0;
+    for(const t of tris){
+      if(!g || g.material !== t.material){ g = {material:t.material, start:k, count:0}; groups.push(g); }
+      for(const v of t.verts){
+        pos.set(v.pos, k*3); nor.set(v.norm, k*3);
+        const links = v.links.slice().sort((a,b)=>b[1]-a[1]).slice(0,4);
+        let sum = 0; links.forEach(l=>sum += l[1]);
+        links.forEach((l,j)=>{
+          const idx = idToIdx.get(l[0]);
+          bi[k*4+j] = idx === undefined ? 0 : idx;
+          bw[k*4+j] = sum > 0 ? l[1]/sum : (j===0 ? 1 : 0);
+        });
+        k++; g.count++;
+      }
+    }
+    return {pos, nor, bi, bw, groups, count:N};
+  }
+
+  /* ---------- Тестовая модель: боксы между костями ---------- */
+  function testMesh(sk){
+    const P = [], Nn = [], B = [];
+    const pos = i=>new THREE.Vector3().setFromMatrixPosition(sk.refWorld[i]);
+    const children = sk.nodes.map(()=>[]);
+    sk.parent.forEach((p,i)=>{ if(p >= 0) children[p].push(i); });
+    const skip = i=>/Attachment|forward|Physgun/i.test(sk.names[i]);
+    const R = name=>{
+      if(/Finger/.test(name))   return 0.35;
+      if(/Toe/.test(name))      return 0.8;
+      if(/Thigh/.test(name))    return 2.4;
+      if(/Calf/.test(name))     return 1.8;
+      if(/Foot/.test(name))     return 1.4;
+      if(/UpperArm/.test(name)) return 1.5;
+      if(/Forearm/.test(name))  return 1.2;
+      if(/Clavicle/.test(name)) return 1.2;
+      if(/Neck/.test(name))     return 1.3;
+      if(/Pelvis/.test(name))   return 2.5;
+      if(/Spine/.test(name))    return 3.2;
+      return 1;
+    };
+    const up = new THREE.Vector3(0,1,0);
+    const seg = (a, b, r, bone)=>{
+      const L = a.distanceTo(b); if(L < 0.05) return;
+      const d = b.clone().sub(a).normalize();
+      const m = new THREE.Matrix4().compose(
+        a.clone().add(b).multiplyScalar(0.5),
+        new THREE.Quaternion().setFromUnitVectors(up, d),
+        new THREE.Vector3(1,1,1));
+      const g = new THREE.BoxGeometry(r*2, L, r*2).toNonIndexed();
+      g.applyMatrix4(m);
+      const pa = g.attributes.position.array, na = g.attributes.normal.array;
+      for(let k=0; k<pa.length; k++){ P.push(pa[k]); Nn.push(na[k]); }
+      for(let k=0; k<pa.length/3; k++) B.push(bone);
+      g.dispose();
+    };
+    sk.nodes.forEach((nd,i)=>{
+      const a = pos(i), name = sk.names[i];
+      if(/Head1$/.test(name)){                         // голова: продолжаем направление шеи
+        const p = sk.parent[i] >= 0 ? pos(sk.parent[i]) : null;
+        const d = p ? a.clone().sub(p).normalize() : new THREE.Vector3(0,0,1);
+        seg(a, a.clone().addScaledVector(d, 8), 2.6, i);
+        return;
+      }
+      for(const c of children[i]){
+        if(skip(c)) continue;
+        const cn = sk.names[c];
+        const r = (/Finger/.test(cn) && !/Finger/.test(name)) ? 0.35 : R(name);
+        seg(a, pos(c), r, i);
+        if(/Hand$/.test(name) && /Finger2$/.test(cn)) seg(a, pos(c), 1.0, i); // ладонь
+      }
+    });
+    const N = P.length/3;
+    const bi = new Uint16Array(N*4), bw = new Float32Array(N*4);
+    for(let k=0; k<N; k++){ bi[k*4] = B[k]; bw[k*4] = 1; }
+    return {pos:new Float32Array(P), nor:new Float32Array(Nn), bi, bw,
+            groups:[{material:'test', start:0, count:N}], count:N};
+  }
+
+  /* ---------- Объекты сцены ---------- */
+  function hashColor(str){
+    let h = 0; for(let i=0; i<str.length; i++) h = (h*31 + str.charCodeAt(i)) >>> 0;
+    return new THREE.Color().setHSL((h%360)/360, 0.35, 0.62);
+  }
+
+  function setMesh(md){
+    if(S.meshObj){ root.remove(S.meshObj); S.geom.dispose(); S.mats.forEach(m=>m.dispose()); }
+    S.mesh = md;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(md.pos), 3));
+    g.setAttribute('normal',   new THREE.BufferAttribute(new Float32Array(md.nor), 3));
+    S.mats = [];
+    md.groups.forEach((gr,k)=>{
+      g.addGroup(gr.start, gr.count, k);
+      S.mats.push(new THREE.MeshStandardMaterial({color:hashColor(gr.material), roughness:0.75, metalness:0.05, side:THREE.DoubleSide}));
+    });
+    S.geom = g;
+    S.meshObj = new THREE.Mesh(g, S.mats);
+    S.meshObj.frustumCulled = false;
+    S.meshObj.visible = S.show.mesh;
+    root.add(S.meshObj);
+  }
+
+  function setSkelObj(){
+    if(S.skelGroup){
+      root.remove(S.skelGroup);
+      S.skelLines.geometry.dispose(); S.skelLines.material.dispose();
+      S.skelPts.geometry.dispose();   S.skelPts.material.dispose();
+    }
+    const n = S.skel.n;
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n*6), 3));
+    const pg = new THREE.BufferGeometry();
+    pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n*3), 3));
+    S.skelLines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({color:0xff8a1f, depthTest:false, transparent:true}));
+    S.skelPts = new THREE.Points(pg, new THREE.PointsMaterial({color:0xffffff, size:4, sizeAttenuation:false, depthTest:false, transparent:true}));
+    S.skelLines.renderOrder = S.skelPts.renderOrder = 10;
+    S.skelLines.frustumCulled = S.skelPts.frustumCulled = false;
+    S.skelGroup = new THREE.Group();
+    S.skelGroup.add(S.skelLines, S.skelPts);
+    S.skelGroup.visible = S.show.skel;
+    root.add(S.skelGroup);
+  }
+
+  function updateSkelObj(){
+    const lp = S.skelLines.geometry.attributes.position.array;
+    const pp = S.skelPts.geometry.attributes.position.array;
+    const par = S.skel.parent;
+    for(let i=0; i<S.skel.n; i++){
+      const e = S.world[i].elements;
+      pp[i*3] = e[12]; pp[i*3+1] = e[13]; pp[i*3+2] = e[14];
+      const q = par[i] >= 0 ? S.world[par[i]].elements : e;
+      lp[i*6]   = q[12]; lp[i*6+1] = q[13]; lp[i*6+2] = q[14];
+      lp[i*6+3] = e[12]; lp[i*6+4] = e[13]; lp[i*6+5] = e[14];
+    }
+    S.skelLines.geometry.attributes.position.needsUpdate = true;
+    S.skelPts.geometry.attributes.position.needsUpdate = true;
+  }
+
+  /* ---------- Скининг на CPU ---------- */
+  function skin(){
+    const M = S.skinM, sk = S.skel;
+    for(let b=0; b<sk.n; b++){
+      S.tmp.multiplyMatrices(S.world[b], sk.invRef[b]);
+      M.set(S.tmp.elements, b*16);
+    }
+    const {pos, nor, bi, bw, count} = S.mesh;
+    const oP = S.geom.attributes.position.array, oN = S.geom.attributes.normal.array;
+    for(let i=0; i<count; i++){
+      const x = pos[i*3], y = pos[i*3+1], z = pos[i*3+2];
+      const a = nor[i*3], b = nor[i*3+1], c = nor[i*3+2];
+      let ox=0, oy=0, oz=0, nx=0, ny=0, nz=0;
+      for(let j=0; j<4; j++){
+        const w = bw[i*4+j]; if(w === 0) continue;
+        const o = bi[i*4+j]*16;
+        ox += w*(M[o]  *x + M[o+4]*y + M[o+8] *z + M[o+12]);
+        oy += w*(M[o+1]*x + M[o+5]*y + M[o+9] *z + M[o+13]);
+        oz += w*(M[o+2]*x + M[o+6]*y + M[o+10]*z + M[o+14]);
+        nx += w*(M[o]  *a + M[o+4]*b + M[o+8] *c);
+        ny += w*(M[o+1]*a + M[o+5]*b + M[o+9] *c);
+        nz += w*(M[o+2]*a + M[o+6]*b + M[o+10]*c);
+      }
+      oP[i*3] = ox; oP[i*3+1] = oy; oP[i*3+2] = oz;
+      oN[i*3] = nx; oN[i*3+1] = ny; oN[i*3+2] = nz;
+    }
+    S.geom.attributes.position.needsUpdate = true;
+    S.geom.attributes.normal.needsUpdate = true;
+  }
+
+  /* ---------- Кадры и анимация ---------- */
+  function applyFrame(){
+    const sk = S.skel; if(!sk) return;
+    const fr = S.anim ? S.anim.frames[S.frame] : null;
+    const m = S.animMap;
+    computeWorld(sk, i=>{
+      const id = m ? m[i] : -1;
+      return (fr && id >= 0 && fr.pose[id]) || sk.refLocal[i];
+    }, S.world);
+    skin();
+    updateSkelObj();
+    updateUI();
+  }
+
+  function buildAnimMap(){
+    if(!S.anim || !S.skel){ S.animMap = null; return 0; }
+    const m = new Map(S.anim.nodes.map(n=>[n.name, n.id]));
+    S.animMap = S.skel.names.map(nm => m.has(nm) ? m.get(nm) : -1);
+    return S.animMap.filter(x=>x >= 0).length;
+  }
+
+  function setAnimation(smd, fps, label){
+    S.anim = smd || null;
+    S.animLabel = smd ? (label || 'анимация') : '';
+    S.frame = 0; S.acc = 0; S.playing = false;
+    S.fps = fps || 30;
+    const matched = buildAnimMap();
+    if(smd){
+      log(`Анимация «${S.animLabel}»: кадров ${smd.frames.length}, костей совпало ${matched}/${S.skel.n}`, matched ? 'ok' : 'err');
+      if(!matched) toast('Имена костей анимации не совпадают с моделью', true);
+    }
+    applyFrame();
+  }
+
+  function updateUI(){
+    const nF = S.anim ? S.anim.frames.length : 0;
+    const sl = $('frameSlider');
+    sl.max = Math.max(0, nF-1);
+    sl.value = S.frame;
+    sl.disabled = nF < 2;
+    $('btnPlay').disabled = $('btnStop').disabled = nF < 2;
+    $('btnPlay').textContent = S.playing ? '⏸ Пауза' : '▶ Играть';
+    $('frameInfo').textContent = nF ? `${S.frame+1} / ${nF}` : '0 / 0';
+    $('vpInfo').textContent = `Костей: ${S.skel ? S.skel.n : 0} · ${S.modelLabel} · Анимация: ${S.animLabel || '—'}`;
+  }
+
+  /* ---------- Загрузка модели ---------- */
+  function fitCamera(){
+    const p = S.mesh.pos; if(!p.length) return;
+    const mn = [1e9,1e9,1e9], mx = [-1e9,-1e9,-1e9];
+    for(let i=0; i<p.length; i+=3) for(let k=0; k<3; k++){
+      if(p[i+k] < mn[k]) mn[k] = p[i+k];
+      if(p[i+k] > mx[k]) mx[k] = p[i+k];
+    }
+    const sc = root.scale.x;
+    const c = mn.map((v,k)=>(v+mx[k])/2*sc);
+    const size = Math.max(mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2], 1)*sc;
+    const d = size*1.8;
+    controls.target.set(c[0], c[1], c[2]);
+    camera.position.set(c[0]+d*0.8, c[1]-d*0.9, c[2]+d*0.35);
+    camera.near = Math.max(d/1000, 0.01); camera.far = d*100;
+    camera.updateProjectionMatrix();
+    controls.update();
+  }
+
+  function setModel(smd, meshFn, label, fileId){
+    S.modelLabel = label; S.modelFileId = fileId;
+    S.skel = buildSkeleton(smd);
+    S.world = S.skel.nodes.map(()=>new THREE.Matrix4());
+    S.skinM = new Float32Array(16*S.skel.n);
+    setMesh(meshFn(S.skel));
+    setSkelObj();
+    buildAnimMap();
+    applyFrame();
+    fitCamera();
+  }
+  const applyScale = ()=>root.scale.setScalar(parseFloat($('modelScale').value) || 1);
+
+  function loadDefault(){
+    applyScale();
+    setModel(VALVE_SMD, sk=>testMesh(sk), 'тестовая модель', null);
+    log('Модель: тестовая (скелет Valve)', 'ok');
+  }
+  function loadExternal(f){
+    applyScale();
+    setModel(f.smd, sk=>meshFromSMD(f.smd, sk.idToIdx), f.name, f.id);
+    log(`Модель: ${f.name} (${f.smd.triangles.length} треугольников, ${f.smd.nodes.length} костей)`, 'ok');
+  }
+
+  /* ---------- Интерфейс ---------- */
+  const animSel = document.createElement('select');
+  animSel.style.cssText = 'width:180px;flex:none';
+  $('timeline').insertBefore(animSel, $('btnPlay'));
+  animSel.onchange = ()=>{
+    S.animFileId = animSel.value;
+    const f = App.files.find(x=>String(x.id) === animSel.value);
+    if(f && f.smd) setAnimation(f.smd, 30, f.name); else setAnimation(null);
+  };
+  function fillAnimSel(){
+    const list = App.files.filter(f=>f.smd && !f.smd.triangles.length);
+    animSel.innerHTML = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '— поза модели —';
+    animSel.appendChild(o0);
+    for(const f of list){
+      const o = document.createElement('option');
+      o.value = f.id; o.textContent = f.name + (f.smd.frames.length > 1 ? ` (${f.smd.frames.length} кадр.)` : '');
+      animSel.appendChild(o);
+    }
+    if(S.animFileId && list.some(f=>String(f.id) === String(S.animFileId))){
+      animSel.value = S.animFileId;
+    } else {
+      animSel.value = '';
+      if(S.animFileId){ S.animFileId = ''; setAnimation(null); }
+    }
+  }
+
+  $('btnPlay').onclick = ()=>{ S.playing = !S.playing; updateUI(); };
+  $('btnStop').onclick = ()=>{ S.playing = false; S.frame = 0; S.acc = 0; applyFrame(); };
+  $('frameSlider').oninput = e=>{ S.playing = false; S.frame = +e.target.value; S.acc = S.frame; applyFrame(); };
+
+  const toggle = (id, key, fn)=>{
+    const b = $(id); b.disabled = false; b.classList.add('on');
+    b.onclick = ()=>{ b.classList.toggle('on'); S.show[key] = b.classList.contains('on'); fn(S.show[key]); };
+  };
+  toggle('btnSkel', 'skel', v=>{ if(S.skelGroup) S.skelGroup.visible = v; });
+  toggle('btnMesh', 'mesh', v=>{ if(S.meshObj) S.meshObj.visible = v; });
+  toggle('btnGrid', 'grid', v=>{ grid.visible = axes.visible = v; });
+  $('btnCam').disabled = false;
+  $('btnCam').onclick = fitCamera;
+
+  $('btnApplyModel').disabled = false;
+  $('btnApplyModel').onclick = ()=>{
+    S.auto = false;
+    if($('modelSource').value === 'default'){ loadDefault(); return; }
+    const f = App.files.find(x=>String(x.id) === $('modelFile').value);
+    if(!f || !f.smd){ toast('Выберите SMD файл', true); return; }
+    if(!f.smd.triangles.length){ toast('В этом SMD нет геометрии (это анимация или скелет)', true); return; }
+    loadExternal(f);
+  };
+
+  /* Вызывается после каждого изменения списка файлов */
+  function sync(){
+    if(S.modelFileId !== null && !App.files.some(f=>f.id === S.modelFileId)){
+      log('Файл модели удалён, показываю тестовую', 'err');
+      loadDefault();
+    }
+    if(S.auto){                                   // первая загруженная модель показывается сама
+      const f = App.files.find(f=>f.smd && f.smd.triangles.length);
+      if(f){
+        S.auto = false;
+        $('modelSource').value = 'external';
+        $('modelFile').value = f.id;
+        loadExternal(f);
+      }
+    }
+    fillAnimSel();
+  }
+
+  /* ---------- Цикл отрисовки ---------- */
+  const clock = new THREE.Clock();
+  (function loop(){
+    requestAnimationFrame(loop);
+    const dt = Math.min(clock.getDelta(), 0.1);
+    if(S.playing && S.anim && S.anim.frames.length > 1){
+      const nF = S.anim.frames.length;
+      S.acc = (S.acc + dt*S.fps) % nF;
+      const f = Math.floor(S.acc);
+      if(f !== S.frame){ S.frame = f; applyFrame(); }
+    }
+    controls.update();
+    renderer.render(scene, camera);
+  })();
+
+  loadDefault();
+  log('Этап 3: 3D-просмотр готов.', 'ok');
+  return {sync, setAnimation, loadDefault, loadExternal, S, root, scene, camera};
+})();
+
+/* После любого обновления списков файлов синхронизируем 3D */
+const _refreshSelectsBase = refreshSelects;
+refreshSelects = function(){
+  _refreshSelectsBase();
+  if(Viewer) Viewer.sync();
+};
+
+/* ==========================================================
+   ЭТАП 4: МЕНЕДЖЕР АНИМАЦИЙ
+   Анимация = {id, name, file, smd, fps, speed, loop, pos[3], rot[3]}
+   Позиция и поворот запекаются в корневые кости каждого кадра,
+   поэтому в экспортируемом SMD они уже применены.
+   ========================================================== */
+App.anims = [];
+App.selAnim = null;
+let animSeq = 1;
+
+const ANIM_INPUTS = ['animName','animFps','animSpeed','posX','posY','posZ','rotX','rotY','rotZ','animLoop'];
+const ANIM_FIELDS = [...ANIM_INPUTS, 'btnSaveAnim', 'btnDelAnim'];
+const curAnim = ()=>App.anims.find(a=>a.id === App.selAnim);
+const effFps = a=>Math.max(0.01, a.fps * a.speed);
+const r3 = x=>Math.round(x*1000)/1000;
+
+function sanitizeName(s){
+  return String(s).trim().replace(/\s+/g,'_').replace(/[^A-Za-z0-9_.\-]/g,'');
+}
+function uniqueName(base, self){
+  base = sanitizeName(base) || 'anim';
+  let n = base, k = 2;
+  const taken = x=>App.anims.some(a=>a !== self && a.name.toLowerCase() === x.toLowerCase());
+  while(taken(n)) n = base + '_' + (k++);
+  return n;
+}
+
+/* ---------- Применение позиции/поворота к корневым костям ---------- */
+function transformFrames(smd, pos, rotDeg){
+  if(pos.every(v=>v===0) && rotDeg.every(v=>v===0)) return smd.frames;
+  const D = Math.PI/180;
+  const qOff = new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(rotDeg[0]*D, rotDeg[1]*D, rotDeg[2]*D, 'ZYX'));
+  const off = new THREE.Vector3(pos[0], pos[1], pos[2]);
+  const ids = new Set(smd.nodes.map(n=>n.id));
+  const roots = smd.nodes.filter(n=>n.parent === -1 || !ids.has(n.parent)).map(n=>n.id);
+  return smd.frames.map(fr=>{
+    const pose = fr.pose.slice();
+    for(const id of roots){
+      const p = fr.pose[id]; if(!p) continue;
+      const v = new THREE.Vector3(p[0], p[1], p[2]).applyQuaternion(qOff).add(off);
+      const q = qOff.clone().multiply(
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(p[3], p[4], p[5], 'ZYX')));
+      const e = new THREE.Euler().setFromQuaternion(q, 'ZYX');
+      pose[id] = [v.x, v.y, v.z, e.x, e.y, e.z];
+    }
+    return {time: fr.time, pose};
+  });
+}
+let animSMD = a=>({nodes:a.smd.nodes, frames:transformFrames(a.smd, a.pos, a.rot), triangles:[]});
+
+/* ---------- Тестовая анимация (чтобы проверить всё без файлов) ---------- */
+function makeTestAnim(){
+  const base = VALVE_SMD.frames[0].pose, N = 30, frames = [];
+  for(let k=0; k<N; k++){
+    const t = k/N*Math.PI*2, pose = base.map(p=>p.slice());
+    pose[0][2]  += Math.sin(t)*3;     // таз вверх-вниз
+    pose[3][5]  += Math.sin(t)*0.15;  // спина
+    pose[5][5]  += Math.sin(t)*0.2;   // шея
+    pose[9][5]  += Math.sin(t)*0.5;   // правое плечо
+    pose[30][5] -= Math.sin(t)*0.5;   // левое плечо
+    frames.push({time:k, pose});
+  }
+  return {nodes:VALVE_SMD.nodes, frames, triangles:[]};
+}
+
+/* ---------- Добавление / удаление ---------- */
+function addAnim(f){
+  const n = f.smd.frames.length;
+  const a = {
+    id: animSeq++, name: uniqueName(f.name.replace(/\.smd$/i,'')), file: f.name, smd: f.smd,
+    fps: n > 1 ? 30 : 1, speed: 1, loop: false, pos:[0,0,0], rot:[0,0,0]
+  };
+  App.anims.push(a);
+  log(`Анимация добавлена: ${a.name} (${n} кадр.)`, 'ok');
+  return a;
+}
+function deleteAnim(a){
+  App.anims = App.anims.filter(x=>x !== a);
+  if(App.selAnim === a.id){
+    App.selAnim = null;
+    if(Viewer){
+      Viewer.S.animFileId = '';
+      const sel = $('timeline').querySelector('select'); if(sel) sel.value = '';
+      Viewer.setAnimation(null);
+    }
+    loadFields(null);
+  }
+  renderAnims();
+}
+
+/* ---------- Предпросмотр в 3D ---------- */
+function preview(a, keep){
+  if(!Viewer) return;
+  const S = Viewer.S;
+  const prev = keep ? {frame:S.frame, playing:S.playing} : null;
+  const sel = $('timeline').querySelector('select'); if(sel) sel.value = '';
+  S.animFileId = '';
+  const smd = animSMD(a);
+  Viewer.setAnimation(smd, effFps(a), a.name);
+  const nF = smd.frames.length;
+  if(prev){
+    const sl = $('frameSlider');
+    if(prev.frame > 0 && !sl.disabled){
+      sl.value = Math.min(prev.frame, nF-1);
+      sl.dispatchEvent(new Event('input'));   // выставит кадр и остановит
+    }
+    if(prev.playing && !$('btnPlay').disabled) $('btnPlay').click();
+  } else if(nF > 1){
+    $('btnPlay').click();                      // автозапуск при выборе
+  }
+}
+
+/* ---------- Поля формы ---------- */
+function loadFields(a){
+  ANIM_FIELDS.forEach(id=>$(id).disabled = !a);
+  if(!a) return;
+  $('animName').value = a.name;
+  $('animFps').value = a.fps;
+  $('animSpeed').value = a.speed;
+  $('posX').value = a.pos[0]; $('posY').value = a.pos[1]; $('posZ').value = a.pos[2];
+  $('rotX').value = a.rot[0]; $('rotY').value = a.rot[1]; $('rotZ').value = a.rot[2];
+  $('animLoop').checked = a.loop;
+}
+function applyFields(){
+  const a = curAnim(); if(!a) return;
+  const num = (id, def)=>{ const v = parseFloat($(id).value); return isFinite(v) ? v : def; };
+  const oldName = a.name, oldT = a.pos.join() + '|' + a.rot.join();
+  a.name = uniqueName($('animName').value || a.name, a);
+  a.fps = Math.max(1, num('animFps', 30));
+  a.speed = Math.max(0.01, num('animSpeed', 1));
+  a.pos = [num('posX',0), num('posY',0), num('posZ',0)];
+  a.rot = [num('rotX',0), num('rotY',0), num('rotZ',0)];
+  a.loop = $('animLoop').checked;
+  loadFields(a);
+  renderAnims();
+  if(a.pos.join() + '|' + a.rot.join() !== oldT || a.name !== oldName) preview(a, true);
+  else if(Viewer) Viewer.S.fps = effFps(a);
+}
+
+function selectAnim(id){
+  App.selAnim = id;
+  const a = curAnim();
+  loadFields(a);
+  renderAnims();
+  if(a) preview(a, false);
+}
+
+/* ---------- Интерфейс: добавление ---------- */
+const addBox = document.createElement('div');
+addBox.className = 'box';
+addBox.innerHTML = '<label style="margin-top:0">Файл анимации (SMD)</label><select id="animSrc"></select><div class="btns"></div>';
+const _addBtn = $('btnAddAnim');
+_addBtn.parentNode.replaceWith(addBox);
+_addBtn.textContent = '+ Добавить';
+const _addAll = document.createElement('button'); _addAll.id = 'btnAddAll'; _addAll.textContent = 'Добавить все';
+const _addTest = document.createElement('button'); _addTest.id = 'btnAddTest'; _addTest.textContent = '+ Тестовая';
+addBox.querySelector('.btns').append(_addBtn, _addAll, _addTest);
+
+function fillAnimSrc(){
+  const sel = $('animSrc'), prev = sel.value;
+  const list = App.files.filter(f=>f.smd && f.smd.frames.length);
+  sel.innerHTML = '';
+  if(!list.length){
+    sel.innerHTML = '<option>— нет SMD файлов —</option>';
+    sel.disabled = _addBtn.disabled = _addAll.disabled = true;
+    return;
+  }
+  sel.disabled = _addBtn.disabled = _addAll.disabled = false;
+  for(const f of list){
+    const o = document.createElement('option');
+    o.value = f.id;
+    o.textContent = f.name + (f.smd.triangles.length ? ' [модель]' : '') + ` (${f.smd.frames.length} кадр.)`;
+    sel.appendChild(o);
+  }
+  if(list.some(f=>String(f.id) === prev)) sel.value = prev;
+}
+_addBtn.onclick = ()=>{
+  const f = App.files.find(x=>String(x.id) === $('animSrc').value);
+  if(!f || !f.smd){ toast('Выберите SMD файл', true); return; }
+  selectAnim(addAnim(f).id);
+};
+_addAll.onclick = ()=>{
+  const list = App.files.filter(f=>f.smd && f.smd.frames.length && !f.smd.triangles.length
+                                   && !App.anims.some(a=>a.smd === f.smd));
+  if(!list.length){ toast('Нет новых файлов анимаций', true); return; }
+  const added = list.map(addAnim);
+  selectAnim(added[0].id);
+};
+_addTest.onclick = ()=>selectAnim(addAnim({name:'test_wave.smd', smd:makeTestAnim()}).id);
+
+/* Применение полей */
+ANIM_INPUTS.forEach(id=>$(id).addEventListener('change', applyFields));
+$('btnSaveAnim').onclick = ()=>{ applyFields(); toast('Сохранено'); };
+$('btnDelAnim').onclick = ()=>{ const a = curAnim(); if(a) deleteAnim(a); };
+
+/* ---------- Список анимаций ---------- */
+function renderAnims(){
+  const ul = $('animList'); ul.innerHTML = '';
+  if(!App.anims.length){
+    ul.innerHTML = '<li class="empty" style="display:block;border:none">Анимаций пока нет</li>';
+  }
+  const mk = (txt, title, fn)=>{
+    const b = document.createElement('button');
+    b.className = 'small'; b.textContent = txt; b.title = title;
+    b.onclick = e=>{ e.stopPropagation(); fn(); };
+    return b;
+  };
+  for(const a of App.anims){
+    const li = document.createElement('li');
+    if(a.id === App.selAnim) li.classList.add('sel');
+    li.style.cursor = 'pointer';
+    const nm = document.createElement('span'); nm.className = 'name'; nm.textContent = a.name; nm.title = a.file;
+    const meta = document.createElement('span');
+    meta.style.cssText = 'color:var(--muted);font-size:11px';
+    meta.textContent = `${a.smd.frames.length} кадр. · ${r3(effFps(a))} fps${a.loop ? ' · loop' : ''}`;
+    li.append(nm, meta,
+      mk('✎', 'Переименовать', ()=>{
+        const n = prompt('Новое имя:', a.name);
+        if(n){ a.name = uniqueName(n, a); if(a.id === App.selAnim) loadFields(a); renderAnims(); }
+      }),
+      mk('⬇', 'Скачать SMD', ()=>downloadText(a.name + '.smd', writeSMD(animSMD(a)))),
+      mk('✕', 'Удалить', ()=>deleteAnim(a)));
+    li.onclick = ()=>selectAnim(a.id);
+    ul.appendChild(li);
+  }
+  const has = App.anims.length > 0;
+  $('btnQcGen').disabled = $('btnPack').disabled = !has;
+  $('luaAnimHint').textContent = has ? 'Анимации: ' + App.anims.map(a=>a.name).join(', ')
+                                     : 'Список появится после создания анимаций';
+}
+
+/* ---------- Экспорт: QC и пакет файлов ---------- */
+const expBox = document.createElement('div');
+expBox.className = 'box';
+expBox.innerHTML = `
+  <h3>Экспорт QC</h3>
+  <label>$modelname</label><input type="text" id="qcModelName" value="custom/anim_model.mdl">
+  <label>Reference SMD (пусто = авто)</label><input type="text" id="qcRefName" placeholder="ref.smd">
+  <label>$cdmaterials</label><input type="text" id="qcMats" value="models/">
+  <label class="check"><input type="checkbox" id="bakeSpeed" checked> Записать скорость в fps (fps × скорость)</label>
+  <div class="hint">Авто: если выбрана своя модель, берётся её SMD, иначе создаётся пустой ref.smd со скелетом Valve.
+  Если «скорость» не записана в fps, она пойдёт в Lua (SetPlaybackRate).</div>
+  <div class="btns">
+    <button class="primary" id="btnQcGen" disabled>Скачать QC</button>
+    <button id="btnPack" disabled>Скачать всё (QC + SMD)</button>
+  </div>`;
+$('panel-anims').appendChild(expBox);
+
+function externalModelFile(){
+  if(!Viewer || Viewer.S.modelFileId === null) return null;
+  return App.files.find(f=>f.id === Viewer.S.modelFileId) || null;
+}
+const REF_MAT = 'ref_box';            // имя материала в SMD (VMT: materials/<cdmaterials>/ref_box.vmt)
+const REF_FLIP_WINDING = false;       // если коробки в игре выглядят «вывернутыми» — поставь true
+
+function dummyRefSMDText() {
+  const src = (typeof VALVE_SMD_TEXT === 'string') ? VALVE_SMD_TEXT : '';
+  const nm = src.match(/^nodes[\s\S]*?^end/m);
+  const sk = src.match(/^skeleton[\s\S]*?^end/m);
+  if (!nm || !sk) throw new Error('dummyRefSMD: не найден VALVE_SMD_TEXT (nodes/skeleton)');
+
+  const names = [], par = [], loc = [];
+  nm[0].split(/\r?\n/).forEach(l => {
+    const m = l.match(/^\s*(\d+)\s+"([^"]*)"\s+(-?\d+)/);
+    if (m) { names[+m[1]] = m[2]; par[+m[1]] = +m[3]; }
+  });
+  sk[0].split(/\r?\n/).forEach(l => {
+    const t = l.trim().split(/\s+/);
+    if (t.length >= 7 && /^\d+$/.test(t[0]) && !loc[+t[0]]) loc[+t[0]] = t.slice(1, 7).map(Number);
+  });
+
+  // --- математика (углы Source: roll=X, pitch=Y, yaw=Z; R = Rz*Ry*Rx) ---
+  const rotM = (x, y, z) => {
+    const sr = Math.sin(x), cr = Math.cos(x), sp = Math.sin(y), cp = Math.cos(y), sy = Math.sin(z), cy = Math.cos(z);
+    return [[cp * cy, sr * sp * cy - cr * sy, cr * sp * cy + sr * sy],
+            [cp * sy, sr * sp * sy + cr * cy, cr * sp * sy - sr * cy],
+            [-sp,     sr * cp,                cr * cp]];
+  };
+  const mm = (A, B) => A.map(r => [0, 1, 2].map(c => r[0] * B[0][c] + r[1] * B[1][c] + r[2] * B[2][c]));
+  const mv = (A, v) => A.map(r => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const sc = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const len = a => Math.hypot(a[0], a[1], a[2]);
+  const nrm = a => sc(a, 1 / (len(a) || 1));
+
+  const N = names.length, wp = [], wr = [];
+  for (let i = 0; i < N; i++) {
+    const l = loc[i] || [0, 0, 0, 0, 0, 0];
+    const R = rotM(l[3], l[4], l[5]), p = par[i];
+    if (p >= 0 && wp[p]) { wp[i] = add(wp[p], mv(wr[p], l.slice(0, 3))); wr[i] = mm(wr[p], R); }
+    else { wp[i] = l.slice(0, 3); wr[i] = R; }
+  }
+  const kids = names.map(() => []);
+  par.forEach((p, i) => { if (p >= 0) kids[p].push(i); });
+  const isTag = i => /forward|attachment/i.test(names[i]);
+  const short = n => n.replace(/^ValveBiped\.(Bip01_)?/, '');
+
+  // --- геометрия ---
+  const f6 = v => v.toFixed(6);
+  const tris = [];
+  const UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  const vx = (b, p, n, u, v) => b + ' ' + p.map(f6).join(' ') + ' ' + n.map(f6).join(' ') + ' ' + f6(u) + ' ' + f6(v) + ' 1 ' + b + ' 1.000000';
+
+  // коробка: оси (правая система ax×ay=az), полуразмеры hx,hy,hz, вес 1.0 на кость b
+  function box(b, c, ax, ay, az, hx, hy, hz) {
+    const A = [[ax, hx], [ay, hy], [az, hz]];
+    const idx = REF_FLIP_WINDING ? [[0, 2, 1], [0, 3, 2]] : [[0, 1, 2], [0, 2, 3]];
+    [[0, 1, 2], [1, 2, 0], [2, 0, 1]].forEach(([i, j, k]) => {
+      [1, -1].forEach(s => {
+        const n = A[i], T = s > 0 ? A[j] : A[k], B = s > 0 ? A[k] : A[j];
+        const nv = sc(n[0], s), cf = add(c, sc(n[0], n[1] * s));
+        const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, d]) =>
+          add(add(cf, sc(T[0], a * T[1])), sc(B[0], d * B[1])));
+        idx.forEach(t => {
+          tris.push(REF_MAT);
+          t.forEach(qi => tris.push(vx(b, q[qi], nv, UV[qi][0], UV[qi][1])));
+        });
+      });
+    });
+  }
+  const cube = (b, c, h) => box(b, c, [1, 0, 0], [0, 1, 0], [0, 0, 1], h, h, h);
+  const seg = (b, a, e, w) => {
+    const d = sub(e, a), L = len(d);
+    if (L < 1e-4) return cube(b, a, w);
+    const dir = sc(d, 1 / L), up = Math.abs(dir[2]) > 0.95 ? [1, 0, 0] : [0, 0, 1];
+    const u = nrm(cross(dir, up)), v = cross(dir, u);
+    box(b, add(a, sc(dir, L / 2)), u, v, dir, w, w, L / 2);
+  };
+  const width = (s, c) => {
+    if (/^(Pelvis|Spine|Spine1|Spine2|Spine4)$/.test(s)) return /Thigh/.test(c) ? 2.2 : (/Clavicle/.test(c) ? 1.6 : 5);
+    if (s === 'Neck1') return 1.7;
+    if (/Clavicle/.test(s)) return 1.8;
+    if (/UpperArm/.test(s)) return 2.0;
+    if (/Forearm/.test(s)) return 1.6;
+    if (/Hand/.test(s)) return 0.6;
+    if (/Thigh/.test(s)) return 3.2;
+    if (/Calf/.test(s)) return 2.4;
+    if (/Foot/.test(s)) return 1.8;
+    if (/Finger/.test(s)) return 0.45;
+    return 0.8;
+  };
+
+  for (let i = 0; i < N; i++) {
+    if (!wp[i]) continue;
+    const s = short(names[i]);
+    if (isTag(i)) { cube(i, wp[i], 0.4); continue; }          // forward / attachments: маленький куб, чтобы кость не выбросило
+    const ch = kids[i].filter(k => !isTag(k));
+    if (ch.length) { ch.forEach(k => seg(i, wp[i], wp[k], width(s, short(names[k])))); continue; }
+    const p = par[i];
+    const dir = p >= 0 ? nrm(sub(wp[i], wp[p])) : [0, 0, 1];
+    if (/Head/.test(s))        seg(i, wp[i], add(wp[i], sc(dir, 8.5)), 4.2);
+    else if (/Toe/.test(s))    seg(i, wp[i], add(wp[i], sc(dir, 3)), 1.6);
+    else if (/Finger/.test(s)) seg(i, wp[i], add(wp[i], sc(dir, 1)), 0.4);
+    else                       cube(i, wp[i], 0.8);
+  }
+
+  return ['version 1', nm[0], sk[0], 'triangles'].join('\n') + '\n' + tris.join('\n') + '\nend\n';
+}
+
+function dummyRefSMD() {
+  // старый контракт: возвращает разобранную структуру SMD (её принимает writeSMD)
+  return parseSMD(dummyRefSMDText());
+}
+
+function buildQCExport(){
+  const modelName = $('qcModelName').value.trim() || 'custom/anim_model.mdl';
+  const ext = externalModelFile();
+  const refName = $('qcRefName').value.trim() || (ext ? ext.name : 'ref.smd');
+  const bake = $('bakeSpeed').checked;
+  const sequences = App.anims.map(a=>({
+    name: a.name, files:[a.name + '.smd'], fps: r3(bake ? effFps(a) : a.fps), loop: a.loop
+  }));
+  const qc = makeQC({modelName, refSmd:refName, cdmaterials:$('qcMats').value.trim() || 'models/', sequences});
+  const qcFile = (modelName.split('/').pop().replace(/\.mdl$/i,'') || 'model') + '.qc';
+  return {qc, refName, ext, qcFile};
+}
+$('btnQcGen').onclick = ()=>{
+  if(!App.anims.length){ toast('Нет анимаций', true); return; }
+  const e = buildQCExport();
+  downloadText(e.qcFile, writeQC(e.qc));
+};
+$('btnPack').onclick = ()=>{
+  if(!App.anims.length){ toast('Нет анимаций', true); return; }
+  const e = buildQCExport();
+  const out = [{name:e.qcFile, text:writeQC(e.qc)},
+               {name:e.refName, text:e.ext ? decodeText(e.ext.data) : writeSMD(dummyRefSMD())}];
+  for(const a of App.anims) out.push({name:a.name + '.smd', text:writeSMD(animSMD(a))});
+  out.forEach((f,i)=>setTimeout(()=>downloadText(f.name, f.text), i*350));
+  toast(`Скачивается файлов: ${out.length}. Разрешите множественную загрузку, если браузер спросит`);
+  log(`Пакет: ${out.map(f=>f.name).join(', ')}`, 'ok');
+};
+
+/* ---------- Связь с остальным ---------- */
+const _refreshSelects2 = refreshSelects;
+refreshSelects = function(){ _refreshSelects2(); fillAnimSrc(); };
+
+$('btnClear').addEventListener('click', ()=>{
+  if(App.files.length) return;            // очистку отменили
+  App.anims = []; App.selAnim = null;
+  loadFields(null); renderAnims();
+});
+
+loadFields(null);
+renderAnims();
+log('Этап 4: менеджер анимаций готов.', 'ok');
+
+/* ==========================================================
+   ЭТАП 5: MIXAMO (FBX) -> VALVE (SMD)
+   Метод: ретаргет в мировом пространстве.
+   Для каждой кости берётся поворот Mixamo относительно его T-позы,
+   переводится в систему Source и применяется к референс-позе Valve.
+   Для рук, ног и пальцев добавляется поправка направления кости,
+   чтобы T-поза Mixamo и поза Valve совпали.
+   Перевод осей: Mixamo (Y вверх, лицо +Z, лево +X) -> Source (Z вверх, лицо +X, лево +Y):
+   (x, y, z) -> (z, x, y)
+   ========================================================== */
+const MixConv = (function(){
+  const PFX = 'ValveBiped.Bip01_';
+  const m2v = {Hips:'Pelvis', Spine:'Spine', Spine1:'Spine1', Spine2:'Spine2', Neck:'Neck1', Head:'Head1'};
+  const corr = {};       // кость Valve -> дочерняя кость для выравнивания направления
+  const sideInfo = {};   // кость Valve -> как выравнивать скручивание
+
+  for(const [M,S] of [['Left','L'],['Right','R']]){
+    Object.assign(m2v, {
+      [M+'Shoulder']:S+'_Clavicle', [M+'Arm']:S+'_UpperArm', [M+'ForeArm']:S+'_Forearm', [M+'Hand']:S+'_Hand',
+      [M+'UpLeg']:S+'_Thigh', [M+'Leg']:S+'_Calf', [M+'Foot']:S+'_Foot', [M+'ToeBase']:S+'_Toe0'
+    });
+    corr[S+'_Clavicle'] = S+'_UpperArm';
+    corr[S+'_UpperArm'] = S+'_Forearm';
+    corr[S+'_Forearm']  = S+'_Hand';
+    corr[S+'_Hand']     = S+'_Finger2';
+    corr[S+'_Thigh']    = S+'_Calf';
+    corr[S+'_Calf']     = S+'_Foot';
+    corr[S+'_Foot']     = S+'_Toe0';
+    [S+'_Clavicle', S+'_UpperArm', S+'_Forearm', S+'_Hand'].forEach(b=>sideInfo[b] = {kind:'arm', M, S});
+    [S+'_Thigh', S+'_Calf'].forEach(b=>sideInfo[b] = {kind:'leg', M, S});
+    sideInfo[S+'_Foot'] = {kind:'foot', M, S};
+    [['Thumb',0],['Index',1],['Middle',2],['Ring',3],['Pinky',4]].forEach(([F,n])=>{
+      const a = `${S}_Finger${n}`, b = `${S}_Finger${n}1`, c = `${S}_Finger${n}2`;
+      m2v[`${M}Hand${F}1`] = a; m2v[`${M}Hand${F}2`] = b; m2v[`${M}Hand${F}3`] = c;
+      corr[a] = b; corr[b] = c;
+    });
+  }
+  const v2m = {};
+  for(const k in m2v) v2m[PFX + m2v[k]] = k;
+
+  const normName = n=>n.replace(/^mixamorig\d*:?/i, '');
+
+  function valveRest(){
+    const W = [], Q = [], LQ = [], LP = [], P = [];
+    const f0 = VALVE_SMD.frames[0].pose, one = new THREE.Vector3(1,1,1);
+    for(const nd of VALVE_SMD.nodes){
+      const p = f0[nd.id];
+      const lq = new THREE.Quaternion().setFromEuler(new THREE.Euler(p[3], p[4], p[5], 'ZYX'));
+      const lp = new THREE.Vector3(p[0], p[1], p[2]);
+      const m = new THREE.Matrix4().compose(lp, lq, one);
+      if(nd.parent >= 0) m.premultiply(W[nd.parent]);
+      W[nd.id] = m;
+      const q = new THREE.Quaternion(), pos = new THREE.Vector3();
+      m.decompose(pos, q, new THREE.Vector3());
+      Q[nd.id] = q; P[nd.id] = pos; LQ[nd.id] = lq; LP[nd.id] = lp;
+    }
+    return {Q, P, LQ, LP};
+  }
+
+  /* Эйлер (ZYX), ближайший к ref: перебираем обе эквивалентные записи и сдвиги на 2π */
+  function eulerNear(q, ref){
+    const e = new THREE.Euler().setFromQuaternion(q, 'ZYX');
+    const cands = [[e.x, e.y, e.z], [e.x + Math.PI, Math.PI - e.y, e.z + Math.PI]];
+    let best = null, bd = Infinity;
+    for(const c of cands){
+      const r = c.map((v,i)=>{ let d = v - ref[i]; d -= Math.round(d/(2*Math.PI))*2*Math.PI; return ref[i] + d; });
+      const dist = r.reduce((s,v,i)=>s + (v-ref[i])*(v-ref[i]), 0);
+      if(dist < bd){ bd = dist; best = r; }
+    }
+    return best;
+  }
+
+  /* Система координат из двух векторов: x = направление кости, z = x × side */
+  function frameQ(d, s){
+    const x = d.clone().normalize();
+    const z = new THREE.Vector3().crossVectors(x, s);
+    if(z.lengthSq() < 1e-8) return null;
+    z.normalize();
+    const y = new THREE.Vector3().crossVectors(z, x);
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  }
+
+  function convert(buf, o){
+    if(!THREE.FBXLoader) throw new Error('FBXLoader не загрузился (проверьте теги <script>)');
+    const mgr = new THREE.LoadingManager();
+    mgr.setURLModifier(()=>'data:image/gif;base64,R0lGODlhAQABAAAAACw=');   // текстуры не нужны
+    const root = new THREE.FBXLoader(mgr).parse(buf, '');
+    const clip = root.animations && root.animations[0];
+    if(!clip) throw new Error('В FBX нет анимации (скачайте с Mixamo анимацию, а не только персонажа)');
+
+    root.updateMatrixWorld(true);
+    const bones = {}, rest = {};
+    root.traverse(ob=>{ if(ob.isBone || /mixamorig/i.test(ob.name)) bones[normName(ob.name)] = ob; });
+    const tp = new THREE.Vector3(), tq = new THREE.Quaternion(), ts = new THREE.Vector3();
+    for(const k in bones){
+      bones[k].matrixWorld.decompose(tp, tq, ts);
+      rest[k] = {p:tp.clone(), q:tq.clone()};
+    }
+    const matched = Object.keys(m2v).filter(k=>bones[k]).length;
+    if(matched < 15) throw new Error(`Не похоже на Mixamo: найдено костей ${matched} из ${Object.keys(m2v).length}`);
+    for(const k of ['Hips','Head','LeftUpLeg','RightUpLeg'])
+      if(!bones[k]) throw new Error('Не найдена кость ' + k);
+
+    /* Референс Valve */
+    const VR = valveRest(), nodes = VALVE_SMD.nodes;
+
+    /* Оси Mixamo по скелету (мир FBX) */
+    const up0 = rest.Head.p.clone().sub(rest.Hips.p).normalize();
+    const left = rest.LeftUpLeg.p.clone().sub(rest.RightUpLeg.p);
+    left.addScaledVector(up0, -left.dot(up0)).normalize();
+    const fwd = new THREE.Vector3().crossVectors(left, up0).normalize();
+    const up = new THREE.Vector3().crossVectors(fwd, left).normalize();
+    const qB = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(fwd, left, up));
+
+    /* Оси Valve по его референс-позе: вверх = Z, лево = L_Thigh - R_Thigh */
+    const vP = n=>VR.P[VALVE_BONE_ID[PFX + n]];
+    const vUp = new THREE.Vector3(0,0,1);
+    const vLeft = vP('L_Thigh').clone().sub(vP('R_Thigh'));
+    vLeft.addScaledVector(vUp, -vLeft.dot(vUp)).normalize();
+    const vFwd = new THREE.Vector3().crossVectors(vLeft, vUp).normalize();
+    const qV = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(vFwd, vLeft, vUp));
+    const qMap = qV.clone().multiply(qB.clone().invert());   // мир FBX -> мир Valve
+    const qMapI = qMap.clone().invert();
+    const toS = v=>new THREE.Vector3()
+      .addScaledVector(vFwd, v.dot(fwd)).addScaledVector(vLeft, v.dot(left)).addScaledVector(vUp, v.dot(up));
+    const f2 = v=>`(${v.x.toFixed(2)}, ${v.y.toFixed(2)}, ${v.z.toFixed(2)})`;
+    log(`Оси Mixamo (FBX): вперёд ${f2(fwd)}, влево ${f2(left)}, вверх ${f2(up)}`);
+    log(`Оси Valve (SMD): вперёд ${f2(vFwd)}, влево ${f2(vLeft)}, вверх ${f2(vUp)}`);
+
+    /* Поправки направления/скручивания */
+    const vpos = n=>{ const id = VALVE_BONE_ID[PFX + n]; return id === undefined ? null : VR.P[id]; };
+    const mpos = k=>rest[k] ? rest[k].p : null;
+    const sub = (a,b)=>(a && b) ? a.clone().sub(b) : null;
+
+    function sideVectors(info){
+      const {kind, M, S} = info;
+      let sv, sm;
+      if(kind === 'arm'){
+        sv = sub(vpos(S+'_Finger4'), vpos(S+'_Finger1'));
+        sm = sub(mpos(M+'HandPinky1'), mpos(M+'HandIndex1'));
+      } else if(kind === 'leg'){
+        sv = sub(vpos(S+'_Toe0'), vpos(S+'_Foot'));
+        sm = sub(mpos(M+'ToeBase'), mpos(M+'Foot'));
+      } else {
+        sv = sub(vpos('L_Thigh'), vpos('R_Thigh'));
+        sm = sub(mpos('LeftUpLeg'), mpos('RightUpLeg'));
+      }
+      return (sv && sm) ? [sv, toS(sm)] : null;
+    }
+
+    const R = nodes.map(()=>new THREE.Quaternion());
+    for(const nd of nodes){
+      const short = nd.name.replace(PFX, ''), childShort = corr[short];
+      if(!childShort){
+        if(v2m[nd.name] && nd.parent >= 0) R[nd.id].copy(R[nd.parent]);   // кончики и Toe0
+        continue;
+      }
+      const cid = VALVE_BONE_ID[PFX + childShort];
+      const m = v2m[nd.name], mc = v2m[PFX + childShort];
+      if(cid === undefined || !bones[m] || !bones[mc]) continue;
+      const dV = VR.P[cid].clone().sub(VR.P[nd.id]).normalize();
+      const dM = toS(rest[mc].p.clone().sub(rest[m].p)).normalize();
+      if(!(dV.lengthSq() > 0 && dM.lengthSq() > 0)) continue;
+      let r = null;
+      if(sideInfo[short]){
+        const sv = sideVectors(sideInfo[short]);
+        if(sv){
+          const Fv = frameQ(dV, sv[0]), Fm = frameQ(dM, sv[1]);
+          if(Fv && Fm) r = Fm.multiply(Fv.invert());
+        }
+      }
+      if(!r) r = new THREE.Quaternion().setFromUnitVectors(dV, dM);
+      R[nd.id].copy(r);
+    }
+
+    /* Масштаб: длина «таз → стопа» у Valve и у Mixamo */
+    const footId = VALVE_BONE_ID[PFX + 'L_Foot'];
+    const mixH = rest.LeftFoot ? rest.Hips.p.dot(up) - rest.LeftFoot.p.dot(up) : rest.Hips.p.dot(up);
+    const valH = VR.P[0].z - VR.P[footId].z;
+    const auto = mixH > 1e-4 ? valH / mixH : 1;
+    const sc = auto * (o.scale || 1);
+
+    /* Проигрывание клипа */
+    const fps = Math.max(1, o.fps || 30);
+    const N = Math.max(2, Math.round(clip.duration * fps) + (o.loop ? 0 : 1));
+    const mixer = new THREE.AnimationMixer(root);
+    const act = mixer.clipAction(clip);
+    act.setLoop(THREE.LoopOnce, 1);
+    act.clampWhenFinished = true;
+    act.play();
+
+        const f0 = VALVE_SMD.frames[0].pose;
+    const dbgK = Math.floor(N/2);
+    const frames = [], prevE = [];
+    for(let k=0; k<N; k++){
+      mixer.setTime(Math.min(k/fps, clip.duration));
+      root.updateMatrixWorld(true);
+      const pose = [], Qw = [], Pw = [];
+      for(const nd of nodes){
+        const id = nd.id, par = nd.parent, mk = v2m[nd.name], bn = mk && bones[mk];
+        let q;
+        if(bn){
+          bn.matrixWorld.decompose(tp, tq, ts);
+          const D  = tq.clone().multiply(rest[mk].q.clone().invert());   // поворот относительно T-позы (мир FBX)
+          const Ds = qMap.clone().multiply(D).multiply(qMapI);           // то же в мировой системе Valve
+          q = Ds.multiply(R[id]).multiply(VR.Q[id]);
+        } else {
+          q = par >= 0 ? Qw[par].clone().multiply(VR.LQ[id]) : VR.Q[id].clone();
+        }
+        Qw[id] = q;
+        const lq = par >= 0 ? Qw[par].clone().invert().multiply(q) : q.clone();
+        const pos = VR.LP[id].clone();
+        if(par < 0 && bn){
+          const d = toS(tp.clone().sub(rest[mk].p)).multiplyScalar(sc);
+          if(o.inPlace){ d.x = 0; d.y = 0; }
+          pos.add(d);
+        }
+        Pw[id] = par >= 0 ? pos.clone().applyQuaternion(Qw[par]).add(Pw[par]) : pos.clone();
+        const ref = prevE[id] || [f0[id][3], f0[id][4], f0[id][5]];
+        const ang = eulerNear(lq, ref);
+        prevE[id] = ang;
+        pose[id] = [pos.x, pos.y, pos.z, ang[0], ang[1], ang[2]];
+      }
+      if(k === dbgK){      // проверка: куда смотрят кости у Valve и у Mixamo в среднем кадре
+        const rep = [], mp = n=>new THREE.Vector3().setFromMatrixPosition(bones[n].matrixWorld);
+        for(const nd of nodes){
+          const short = nd.name.replace(PFX, ''), cs = corr[short]; if(!cs) continue;
+          const cid = VALVE_BONE_ID[PFX + cs], m = v2m[nd.name], mc = v2m[PFX + cs];
+          if(cid === undefined || !bones[m] || !bones[mc]) continue;
+          const a = Pw[cid].clone().sub(Pw[nd.id]).normalize();
+          const b = toS(mp(mc).sub(mp(m))).normalize();
+          rep.push([short, Math.acos(Math.max(-1, Math.min(1, a.dot(b)))) * 180/Math.PI]);
+        }
+        rep.sort((x,y)=>y[1]-x[1]);
+        const bad = rep.filter(r=>r[1] > 12);
+        log(`Проверка кадра ${k}: худшая кость ${rep[0] ? rep[0][0] + ' ' + rep[0][1].toFixed(1) + '°' : '—'}, плохих (>12°): ${bad.length} из ${rep.length}`, bad.length ? 'err' : 'ok');
+        bad.slice(0, 8).forEach(r=>log(`   ${r[0]}: ${r[1].toFixed(1)}°`, 'err'));
+      }
+      frames.push({time:k, pose});
+    }
+    mixer.stopAllAction(); mixer.uncacheRoot(root);
+    return {smd:{nodes:VALVE_SMD.nodes, frames, triangles:[]}, frames:N, matched, scale:sc, duration:clip.duration};
+  }
+  return {convert};
+})();
+
+/* ---------- Интерфейс ---------- */
+App.mixResult = null;
+$('mixScale').previousElementSibling.textContent = 'Масштаб (× авто)';
+const ipBox = document.createElement('label');
+ipBox.className = 'check';
+ipBox.innerHTML = '<input type="checkbox" id="mixInPlace"> На месте (без перемещения по X/Y)';
+$('mixLoop').parentNode.after(ipBox);
+
+$('btnConvert').onclick = ()=>{
+  const f = App.files.find(x=>String(x.id) === $('mixFile').value);
+  if(!f){ toast('Выберите FBX файл', true); return; }
+  $('btnConvert').disabled = true;
+  log(`Конвертация ${f.name}...`);
+  setTimeout(()=>{                       // даём интерфейсу обновиться
+    try{
+      const opts = {
+        scale: parseFloat($('mixScale').value) || 1,
+        fps: parseFloat($('mixFps').value) || 30,
+        loop: $('mixLoop').checked,
+        inPlace: $('mixInPlace').checked
+      };
+      const r = MixConv.convert(f.data, opts);
+      const base = sanitizeName($('mixName').value) || sanitizeName(f.name.replace(/\.fbx$/i,'')) || 'mixamo_anim';
+      const a = addAnim({name: base + '.smd', smd: r.smd});
+      a.fps = opts.fps; a.loop = opts.loop;
+      App.mixResult = {name:a.name, anim:a};
+      $('btnDlMix').disabled = false;
+      selectAnim(a.id);
+      log(`Готово: ${a.name}, кадров ${r.frames}, длительность ${r.duration.toFixed(2)} с, костей найдено ${r.matched}, масштаб ${r.scale.toFixed(3)}`, 'ok');
+      toast('Конвертировано: ' + a.name);
+    }catch(e){
+      console.error(e);
+      log('Ошибка конвертации: ' + e.message, 'err');
+      toast('Ошибка: ' + e.message, true);
+    }
+    $('btnConvert').disabled = $('mixFile').disabled;
+  }, 30);
+};
+
+$('btnDlMix').onclick = ()=>{
+  const r = App.mixResult;
+  if(!r || !App.anims.includes(r.anim)){ toast('Сначала сконвертируйте файл', true); return; }
+  const a = r.anim, ext = externalModelFile();
+  const refName = ext ? ext.name : 'ref.smd';
+  const qc = makeQC({
+    modelName: 'custom/' + a.name + '.mdl', refSmd: refName,
+    sequences: [{name:a.name, files:[a.name + '.smd'], fps:r3(effFps(a)), loop:a.loop}]
+  });
+  const out = [
+    {name:a.name + '.qc',  text:writeQC(qc)},
+    {name:refName,         text:ext ? decodeText(ext.data) : writeSMD(dummyRefSMD())},
+    {name:a.name + '.smd', text:writeSMD(animSMD(a))}
+  ];
+  out.forEach((f,i)=>setTimeout(()=>downloadText(f.name, f.text), i*350));
+  log('Скачано: ' + out.map(f=>f.name).join(', '), 'ok');
+};
+
+/* Кнопка «Конвертировать» активна, только если есть FBX */
+const _refreshSelects3 = refreshSelects;
+refreshSelects = function(){
+  _refreshSelects3();
+  $('btnConvert').disabled = $('mixFile').disabled;
+};
+
+if(!THREE.FBXLoader) log('FBXLoader не загружен: Mixamo-конвертация недоступна.', 'err');
+log('Этап 5: Mixamo → Valve готов.', 'ok');
+
+/* ==========================================================
+   ЭТАП 5б: ТИПЫ ВРАЩЕНИЯ АНИМАЦИИ
+   world  - вокруг центра сцены (позиция и ориентация)
+   pelvis - вокруг таза в каждом кадре (позиция не меняется)
+   start  - вокруг стартовой точки таза (поворачивается и траектория)
+   ========================================================== */
+transformFrames = function(smd, pos, rotDeg, mode){
+  mode = mode || 'world';
+  if(pos.every(v=>v===0) && rotDeg.every(v=>v===0)) return smd.frames;
+  const D = Math.PI/180;
+  const qOff = new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(rotDeg[0]*D, rotDeg[1]*D, rotDeg[2]*D, 'ZYX'));
+  const off = new THREE.Vector3(pos[0], pos[1], pos[2]);
+  const ids = new Set(smd.nodes.map(n=>n.id));
+  const roots = smd.nodes.filter(n=>n.parent === -1 || !ids.has(n.parent)).map(n=>n.id);
+
+  const pivot = {};                                  // стартовая точка каждого корня
+  for(const id of roots){
+    const p0 = smd.frames[0] && smd.frames[0].pose[id];
+    pivot[id] = p0 ? new THREE.Vector3(p0[0], p0[1], p0[2]) : new THREE.Vector3();
+  }
+  const prevA = {};                                  // для плавности углов между кадрами
+
+  return smd.frames.map(fr=>{
+    const pose = fr.pose.slice();
+    for(const id of roots){
+      const p = fr.pose[id]; if(!p) continue;
+      const P = new THREE.Vector3(p[0], p[1], p[2]);
+      let v;
+      if(mode === 'pelvis')      v = P.clone();
+      else if(mode === 'start')  v = P.clone().sub(pivot[id]).applyQuaternion(qOff).add(pivot[id]);
+      else                       v = P.clone().applyQuaternion(qOff);
+      v.add(off);
+      const q = qOff.clone().multiply(
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(p[3], p[4], p[5], 'ZYX')));
+      const e = new THREE.Euler().setFromQuaternion(q, 'ZYX');
+      const ang = [e.x, e.y, e.z], pr = prevA[id];
+      if(pr) for(let c=0; c<3; c++){
+        while(ang[c] - pr[c] >  Math.PI) ang[c] -= 2*Math.PI;
+        while(ang[c] - pr[c] < -Math.PI) ang[c] += 2*Math.PI;
+      }
+      prevA[id] = ang;
+      pose[id] = [v.x, v.y, v.z, ang[0], ang[1], ang[2]];
+    }
+    return {time: fr.time, pose};
+  });
+};
+animSMD = a=>({nodes:a.smd.nodes, frames:transformFrames(a.smd, a.pos, a.rot, a.rotMode), triangles:[]});
+
+/* ---------- Интерфейс ---------- */
+(function(){
+  const box = document.createElement('div');
+  box.innerHTML = `
+    <label>Тип вращения</label>
+    <select id="rotMode">
+      <option value="world">Обычное: вокруг центра сцены</option>
+      <option value="pelvis">Физическое: вокруг таза (на месте)</option>
+      <option value="start">Вокруг стартовой точки (с траекторией)</option>
+    </select>
+    <div class="btns" id="rotQuick" style="margin-top:6px">
+      <button class="small" data-z="90">Z +90°</button>
+      <button class="small" data-z="-90">Z −90°</button>
+      <button class="small" data-z="180">Z 180°</button>
+      <button class="small" data-z="0">Сброс</button>
+    </div>`;
+  $('rotZ').parentNode.after(box);
+
+  ANIM_FIELDS.push('rotMode');
+
+  const quick = [...box.querySelectorAll('#rotQuick button')];
+  quick.forEach(b=>{
+    b.disabled = true;
+    b.onclick = ()=>{
+      if(!curAnim()) return;
+      const z = +b.dataset.z;
+      $('rotZ').value = z === 0 ? 0 : (parseFloat($('rotZ').value) || 0) + z;
+      $('rotZ').dispatchEvent(new Event('change'));    // сработает обычное применение полей
+    };
+  });
+
+  $('rotMode').onchange = ()=>{
+    const a = curAnim(); if(!a) return;
+    a.rotMode = $('rotMode').value;
+    preview(a, true);
+  };
+
+  /* Подмена loadFields: подтягиваем тип вращения и включаем/выключаем кнопки */
+  const _loadFields = loadFields;
+  loadFields = function(a){
+    _loadFields(a);
+    $('rotMode').value = a ? (a.rotMode || 'world') : 'world';
+    quick.forEach(b=>b.disabled = !a);
+  };
+  loadFields(curAnim() || null);
+})();
+
+log('Этап 5б: типы вращения готовы.', 'ok');
+
+/* ==========================================================
+   ГИЗМО «ПЕРЕД»
+   Жёлтая стрелка на полу под тазом показывает, куда СМОТРИТ персонаж
+   в текущем кадре (считается по скелету: перед = лево × вверх).
+   Правильное направление: вдоль красной оси X (в Source перед = +X).
+   ========================================================== */
+(function(){
+  if(!Viewer || !Viewer.root){ return; }
+  const S = Viewer.S, PFX = 'ValveBiped.Bip01_';
+
+  const g = new THREE.Group();
+  const mat = ()=>new THREE.MeshBasicMaterial({color:0xffe14a, depthTest:false, transparent:true, opacity:0.95});
+  const L = 30;
+  const shaft = new THREE.CylinderGeometry(0.9, 0.9, L, 12);
+  shaft.rotateZ(-Math.PI/2); shaft.translate(L/2, 0, 0);          // вдоль +X
+  const cone = new THREE.ConeGeometry(3, 9, 16);
+  cone.rotateZ(-Math.PI/2); cone.translate(L + 4.5, 0, 0);
+  const m1 = new THREE.Mesh(shaft, mat()), m2 = new THREE.Mesh(cone, mat());
+  m1.renderOrder = m2.renderOrder = 20;
+  g.add(m1, m2);
+
+  /* Подпись «ПЕРЕД» */
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(0,0,0,0.6)'; x.fillRect(0, 8, 256, 80);
+  x.fillStyle = '#ffe14a'; x.font = 'bold 54px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText('ПЕРЕД', 128, 50);
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c), depthTest:false, transparent:true}));
+  spr.scale.set(20, 7.5, 1); spr.position.set(L + 20, 0, 6); spr.renderOrder = 21;
+  g.add(spr);
+
+  g.position.z = 0.5;
+  Viewer.root.add(g);
+
+  /* Кнопка включения */
+  let on = true;
+  const btn = document.createElement('button');
+  btn.className = 'small on'; btn.textContent = 'Перед';
+  btn.onclick = ()=>{ on = !on; btn.classList.toggle('on', on); };
+  $('btnCam').after(btn);
+
+  /* Обновление каждый кадр */
+  let skelKey = null, ids = [], yaw = 0;
+  (function tick(){
+    requestAnimationFrame(tick);
+    if(!S.skel || !S.world || !S.world.length){ g.visible = false; return; }
+    g.visible = on;
+    if(!on) return;
+    if(skelKey !== S.skel){
+      skelKey = S.skel;
+      ids = ['Pelvis','L_Thigh','R_Thigh','Head1'].map(n=>S.skel.names.indexOf(PFX + n));
+    }
+    if(ids.some(i=>i < 0)){ g.position.set(0, 0, 0.5); g.rotation.z = 0; return; }   // чужие имена костей
+    const e = ids.map(i=>S.world[i].elements);
+    const left = [e[1][12]-e[2][12], e[1][13]-e[2][13], e[1][14]-e[2][14]];
+    const up   = [e[3][12]-e[0][12], e[3][13]-e[0][13], e[3][14]-e[0][14]];
+    // перед = лево × вверх, проекция на пол
+    const fx = left[1]*up[2] - left[2]*up[1];
+    const fy = left[2]*up[0] - left[0]*up[2];
+    if(fx*fx + fy*fy > 1e-6) yaw = Math.atan2(fy, fx);
+    g.position.set(e[0][12], e[0][13], 0.5);
+    g.rotation.z = yaw;
+  })();
+})();
+
+log('Гизмо «Перед» добавлено (жёлтая стрелка).', 'ok');
+
+/* ==========================================================
+   ЭТАП 6: LUA ДЛЯ GARRY'S MOD + $includemodel в экспорте QC
+   ========================================================== */
+
+/* ---------- $includemodel в QC ---------- */
+(function(){
+  const d = document.createElement('div');
+  d.innerHTML = '<label>$includemodel (необязательно)</label>' +
+    '<input type="text" id="qcInclude" placeholder="например: humans/male_shared.mdl">';
+  expBox.querySelector('.btns').before(d);
+  const _bq = buildQCExport;
+  buildQCExport = function(){
+    const e = _bq();
+    const inc = $('qcInclude').value.trim();
+    if(inc) e.qc.commands.splice(4, 0, {cmd:'$includemodel', args:[{t:'str', v:inc}], body:null});
+    return e;
+  };
+})();
+
+/* ---------- Шаблон Lua ---------- */
+const LUA_TPL = `-- Source Anim Studio: меню анимаций (v4)
+-- Положить в garrysmod/lua/autorun/  (не в client!)
+-- Зажать C, ПКМ по сущности -> "Запустить анимацию" / "Остановить анимацию"
+-- ANIM_MODEL: скомпилированная модель со скелетом ValveBiped, в которой лежат ваши $sequence.
+
+local NW = "SAS_AnimActive"
+local TARGET_NPC     = __NPC__
+local TARGET_RAG     = __RAG__
+local TARGET_OTHER   = __OTHER__
+local ANIM_MODEL     = __ANIMMODEL__
+ANIM_MODEL = string.Replace(ANIM_MODEL, string.char(92), "/")
+if ANIM_MODEL ~= "" and not string.StartWith(string.lower(ANIM_MODEL), "models/") then
+    ANIM_MODEL = "models/" .. ANIM_MODEL
+end
+SAS_ANIM_MODEL_DEBUG = ANIM_MODEL
+
+local RAG_METHOD      = __METHOD__  -- "shadow" (мягко) или "teleport" (жёстко)
+local RAG_YAW_OFFSET  = 180           -- настоящий рэгдолл: поворот относительно взгляда игрока
+local COPY_YAW_OFFSET = 0             -- NPC и прочие: поворот относительно самой сущности
+local USE_PROXY       = true          -- NPC/прочие через временный рэгдолл (рекомендуется)
+local DEBUG_SHOW_HELPER = false       -- true: помощник виден (рядом танцует модель-источник)
+
+print("[SAS] скрипт загружен (" .. (SERVER and "server" or "client") .. "), модель анимаций: " .. ANIM_MODEL)
+
+local ANIMS = {
+__ANIMS__
+}
+
+local function findAnim(name)
+  for _, a in ipairs(ANIMS) do
+    if a.name == name then return a end
+  end
+end
+
+local function canTarget(ent)
+  if not IsValid(ent) or ent:IsPlayer() then return false end
+  if ent:GetNWBool("SAS_Helper", false) then return false end
+  if (ent:GetModel() or "") == "" then return false end
+  if ent:IsNPC() then return TARGET_NPC end
+  if ent:GetClass() == "prop_ragdoll" then return TARGET_RAG end
+  return TARGET_OTHER and ent:GetBoneCount() > 1
+end
+
+local startAnim, stopAnim
+
+if SERVER then
+  local active = {}
+
+  local function say(ply, msg)
+    if IsValid(ply) then ply:ChatPrint("[SAS] " .. msg) end
+    print("[SAS] " .. msg)
+  end
+
+  local function setGravity(rag, on)
+    for i = 0, rag:GetPhysicsObjectCount() - 1 do
+      local p = rag:GetPhysicsObjectNum(i)
+      if IsValid(p) then p:EnableGravity(on) end
+    end
+  end
+
+  local function advanceHelper(d, dt)
+    local h = d.helper
+    if not IsValid(h) or not d.dur or d.dur <= 0 then return end
+    d.cyc = (d.cyc or 0) + dt * d.rate / d.dur
+    if d.loop then d.cyc = d.cyc % 1 else d.cyc = math.min(d.cyc, 1) end
+    h:SetCycle(d.cyc)
+  end
+
+  local function makeHelper(mdl, pos, ang)
+    util.PrecacheModel(mdl)
+    local h = ents.Create("prop_dynamic")
+    if not IsValid(h) then return nil end
+    h:SetModel(mdl)
+    h:SetPos(pos)
+    h:SetAngles(ang)
+    h:Spawn()
+    h:Activate()
+    h:SetNotSolid(true)
+    h:SetNWBool("SAS_Helper", true)
+    return h
+  end
+
+  local function hideOwner(ent, d)
+    ent:SetNoDraw(true)
+    ent:DrawShadow(false)
+    d.hidden = true
+    if ent:IsNPC() then
+      ent:SetNPCState(NPC_STATE_SCRIPT)
+      ent:ClearSchedule()
+    end
+  end
+
+  stopAnim = function(ent)
+    local d = active[ent]
+    if not d then return end
+    active[ent] = nil
+    if IsValid(d.vis) then d.vis:Remove() end
+    if IsValid(d.proxy) then d.proxy:Remove() end
+    if IsValid(d.helper) then d.helper:Remove() end
+    if not IsValid(ent) then return end
+    ent:SetNWBool(NW, false)
+
+    if d.kind == "rag" then
+      for i = 0, ent:GetPhysicsObjectCount() - 1 do
+        local p = ent:GetPhysicsObjectNum(i)
+        if IsValid(p) then p:EnableGravity(true) p:Wake() end
+      end
+      return
+    end
+
+    if d.hidden then
+      ent:SetNoDraw(false)
+      ent:DrawShadow(true)
+    end
+    if d.notsolid then ent:SetNotSolid(false) end
+    if ent:IsNPC() then
+      ent:SetNPCState(NPC_STATE_IDLE)
+      if d.kind == "own" then
+        ent:SetPlaybackRate(1)
+        local idle = ent:SelectWeightedSequence(ACT_IDLE)
+        if idle and idle >= 0 then ent:ResetSequence(idle) end
+      end
+    end
+  end
+
+  -- подготовка помощника с анимацией (общая часть)
+  local function setupHelper(h, a, d, ply)
+    local seq = h:LookupSequence(a.name)
+    if not seq or seq < 0 then
+      h:Remove()
+      say(ply, "в модели " .. ANIM_MODEL .. " нет анимации '" .. a.name .. "' (скомпилирована с этим $sequence?)")
+      return false
+    end
+    h:ResetSequence(seq)
+    h:SetCycle(0)
+    h:SetPlaybackRate(0)
+    d.dur, d.cyc = h:SequenceDuration(seq), 0
+    return true
+  end
+
+  startAnim = function(ent, name, ply)
+    local a = findAnim(name)
+    if not a or not canTarget(ent) then return end
+    stopAnim(ent)
+
+    local d = { loop = a.loop, rate = a.rate }
+
+    -- 1) NPC, у которого анимация есть в его собственной модели
+    local own = ent:LookupSequence(a.name)
+    if ent:IsNPC() and own and own >= 0 then
+      d.kind, d.seq = "own", own
+      ent:SetNPCState(NPC_STATE_SCRIPT)
+      ent:ClearSchedule()
+      ent:ResetSequence(own)
+      ent:SetCycle(0)
+      ent:SetPlaybackRate(a.rate)
+      active[ent] = d
+      ent:SetNWBool(NW, true)
+      return
+    end
+
+    -- 2) модель-источник
+    local mdl = (ANIM_MODEL ~= "") and ANIM_MODEL or ent:GetModel()
+    if not util.IsValidModel(mdl) then
+      return say(ply, "модель '" .. mdl .. "' не найдена. Файлы .mdl/.vvd/.vtx должны лежать в garrysmod/models/... (или в аддоне)")
+    end
+
+    local isRag = ent:GetClass() == "prop_ragdoll"
+    local target = nil   -- рэгдолл, который двигаем
+    local base, yaw
+
+    if isRag then
+      target = ent
+      d.kind = "rag"
+      local p0 = ent:GetPhysicsObjectNum(0)
+      local pp = IsValid(p0) and p0:GetPos() or ent:GetPos()
+      local tr = util.TraceLine({ start = pp, endpos = pp - Vector(0, 0, 4096), filter = ent, mask = MASK_SOLID_BRUSHONLY })
+      base = tr.Hit and tr.HitPos or (pp - Vector(0, 0, 38))
+      yaw = IsValid(ply) and (ply:EyeAngles().y + RAG_YAW_OFFSET) or ent:GetAngles().y
+    else
+      base = ent:GetPos()
+      yaw = ent:GetAngles().y + COPY_YAW_OFFSET
+      if USE_PROXY then
+        -- оригинал не должен мешать временному рэгдоллу
+        ent:SetNotSolid(true)
+        d.notsolid = true
+        local px = ents.Create("prop_ragdoll")
+        if IsValid(px) then
+          px:SetModel(ent:GetModel())
+          px:SetPos(base)
+          px:SetAngles(Angle(0, yaw, 0))
+          px:Spawn()
+          px:Activate()
+          if px:GetPhysicsObjectCount() > 1 then
+            px:SetNWBool("SAS_Helper", true)
+            px:SetSkin(ent:GetSkin())
+            for i = 0, ent:GetNumBodyGroups() - 1 do px:SetBodygroup(i, ent:GetBodygroup(i)) end
+            px:SetColor(ent:GetColor())
+            px:SetMaterial(ent:GetMaterial())
+            target = px
+            d.proxy = px
+            d.kind = "proxy"
+          else
+            px:Remove()
+          end
+        end
+        if not target then
+          ent:SetNotSolid(false)
+          d.notsolid = nil
+        end
+      end
+    end
+
+    if target then
+      -- ===== рэгдолл (настоящий или временный) =====
+      local h = makeHelper(mdl, base, Angle(0, yaw, 0))
+      if not h then
+        if d.proxy then d.proxy:Remove() end
+        return say(ply, "не удалось создать помощника")
+      end
+      if not setupHelper(h, a, d, ply) then
+        if d.proxy then d.proxy:Remove() end
+        if d.notsolid then ent:SetNotSolid(false) end
+        return
+      end
+      h:SetNoDraw(not DEBUG_SHOW_HELPER)
+
+      local map, found = {}, 0
+      local count = target:GetPhysicsObjectCount()
+      for i = 0, count - 1 do
+        local b = target:TranslatePhysBoneToBone(i)
+        if b and b >= 0 then
+          local hb = h:LookupBone(target:GetBoneName(b))
+          if hb and hb >= 0 then map[i] = hb; found = found + 1 end
+        end
+      end
+      if found == 0 then
+        h:Remove()
+        if d.proxy then d.proxy:Remove() end
+        if d.notsolid then ent:SetNotSolid(false) end
+        return say(ply, "у модели нет костей с теми же именами, что у модели-источника (нужен скелет ValveBiped)")
+      end
+      say(ply, string.format("%s: физкостей %d, сопоставлено %d, анимация %.2f c",
+        d.kind == "proxy" and "NPC через временный рэгдолл" or "рэгдолл", count, found, d.dur))
+
+      d.helper, d.map, d.target = h, map, target
+      setGravity(target, false)
+      if d.kind == "proxy" then hideOwner(ent, d) end
+    else
+      -- ===== запасной вариант: бонмерж-копия =====
+      d.kind = "copy"
+      local h = makeHelper(mdl, base, Angle(0, ent:GetAngles().y, 0))
+      if not h then return say(ply, "не удалось создать помощника") end
+      if not setupHelper(h, a, d, ply) then return end
+      if not DEBUG_SHOW_HELPER then
+        h:SetRenderMode(RENDERMODE_TRANSALPHA)
+        h:SetColor(Color(255, 255, 255, 1))
+      end
+
+      local vis = ents.Create("prop_dynamic")
+      vis:SetModel(ent:GetModel())
+      vis:SetPos(h:GetPos())
+      vis:SetAngles(h:GetAngles())
+      vis:Spawn()
+      vis:SetNWBool("SAS_Helper", true)
+      vis:SetSkin(ent:GetSkin())
+      for i = 0, ent:GetNumBodyGroups() - 1 do vis:SetBodygroup(i, ent:GetBodygroup(i)) end
+      vis:SetColor(ent:GetColor())
+      vis:SetMaterial(ent:GetMaterial())
+      vis:SetParent(h)
+      vis:AddEffects(EF_BONEMERGE)
+
+      local match = 0
+      for i = 0, vis:GetBoneCount() - 1 do
+        if h:LookupBone(vis:GetBoneName(i)) then match = match + 1 end
+      end
+      say(ply, string.format("бонмерж (запасной): у копии %d костей, совпало %d", vis:GetBoneCount(), match))
+
+      d.helper, d.vis = h, vis
+      hideOwner(ent, d)
+    end
+
+    active[ent] = d
+    ent:SetNWBool(NW, true)
+  end
+
+  local function stepRagdoll(d, dt)
+    local h, rag = d.helper, d.target
+    if not IsValid(h) or not IsValid(rag) then return false end
+    advanceHelper(d, dt)
+    if not d.loop and d.cyc >= 0.99 then return false end
+    for i, hb in pairs(d.map) do
+      local phys = rag:GetPhysicsObjectNum(i)
+      if IsValid(phys) then
+        local pos, ang = h:GetBonePosition(hb)
+        if pos and ang then
+          phys:Wake()
+          if RAG_METHOD == "teleport" then
+            phys:EnableMotion(true)
+            phys:SetPos(pos)
+            phys:SetAngles(ang)
+            phys:SetVelocity(vector_origin)
+            phys:AddAngleVelocity(-phys:GetAngleVelocity())
+          else
+            phys:ComputeShadowControl({
+              secondstoarrive = 0.03, pos = pos, angle = ang,
+              maxangular = 5000, maxangulardamp = 5000,
+              maxspeed = 100000, maxspeeddamp = 10000,
+              dampfactor = 0.8, teleportdistance = 0, deltatime = dt
+            })
+          end
+        end
+      end
+    end
+    return true
+  end
+
+  hook.Add("Think", "SAS_AnimThink", function()
+    local dt = FrameTime()
+    if dt <= 0 then return end
+    for ent, d in pairs(active) do
+      if not IsValid(ent) then
+        if IsValid(d.vis) then d.vis:Remove() end
+        if IsValid(d.proxy) then d.proxy:Remove() end
+        if IsValid(d.helper) then d.helper:Remove() end
+        active[ent] = nil
+      elseif d.kind == "own" then
+        if ent:Health() <= 0 and ent:IsNPC() then
+          stopAnim(ent)
+        else
+          if ent:GetSequence() ~= d.seq then
+            ent:ResetSequence(d.seq)
+            ent:SetPlaybackRate(d.rate)
+          end
+          if not d.loop and ent:GetCycle() >= 0.98 then stopAnim(ent) end
+        end
+      elseif d.kind == "copy" then
+        if ent:IsNPC() and ent:Health() <= 0 then
+          stopAnim(ent)
+        elseif not IsValid(d.helper) then
+          stopAnim(ent)
+        else
+          d.helper:SetPos(ent:GetPos())
+          d.helper:SetAngles(Angle(0, ent:GetAngles().y, 0))
+          advanceHelper(d, dt)
+          if not d.loop and d.cyc >= 0.99 then stopAnim(ent) end
+        end
+      else -- "rag" или "proxy"
+        if d.kind == "proxy" and ent:IsNPC() and ent:Health() <= 0 then
+          stopAnim(ent)
+        elseif not stepRagdoll(d, dt) then
+          stopAnim(ent)
+        end
+      end
+    end
+  end)
+end
+
+local registered = false
+local function register()
+  if registered or not properties then return end
+  registered = true
+
+  properties.Add("sas_anim_play", {
+    MenuLabel = "Запустить анимацию",
+    Order = 1900,
+    MenuIcon = "icon16/control_play_blue.png",
+    Filter = function(self, ent, ply) return canTarget(ent) end,
+    Action = function(self, ent) end,
+    MenuOpen = function(self, option, ent, tr)
+      local sub = option:AddSubMenu()
+      for _, a in ipairs(ANIMS) do
+        if ANIM_MODEL ~= "" or ent:LookupSequence(a.name) >= 0 then
+          sub:AddOption(a.name, function()
+            self:MsgStart()
+              net.WriteEntity(ent)
+              net.WriteString(a.name)
+            self:MsgEnd()
+          end):SetIcon("icon16/film.png")
+        end
+      end
+    end,
+    Receive = function(self, len, ply)
+      local ent = net.ReadEntity()
+      local name = net.ReadString()
+      if not properties.CanBeTargeted(ent, ply) then return end
+      if not self:Filter(ent, ply) then return end
+      startAnim(ent, name, ply)
+    end
+  })
+
+  properties.Add("sas_anim_stop", {
+    MenuLabel = "Остановить анимацию",
+    Order = 1901,
+    MenuIcon = "icon16/control_stop_blue.png",
+    Filter = function(self, ent, ply)
+      return canTarget(ent) and ent:GetNWBool(NW, false)
+    end,
+    Action = function(self, ent)
+      self:MsgStart()
+        net.WriteEntity(ent)
+      self:MsgEnd()
+    end,
+    Receive = function(self, len, ply)
+      local ent = net.ReadEntity()
+      if not properties.CanBeTargeted(ent, ply) then return end
+      if not self:Filter(ent, ply) then return end
+      stopAnim(ent)
+    end
+  })
+end
+
+hook.Add("Initialize", "SAS_AnimProps", register)
+register()
+`;
+
+/* ---------- Интерфейс вкладки Lua ---------- */
+const luaOff = new Set();     // id анимаций, снятых галкой
+
+(function(){
+  const d = document.createElement('div');
+  d.innerHTML = `
+    <label>Только для модели (необязательно)</label>
+    <input type="text" id="luaModel" placeholder="models/custom/pisechnik.mdl">
+    <label>Метод для рэгдоллов</label>
+    <select id="luaRagMethod">
+      <option value="shadow">shadow: мягко, с физикой</option>
+      <option value="teleport">teleport: жёстко, точно по кадрам</option>
+    </select>`;
+  $('luaRag').parentNode.after(d);
+  $('panel-lua').querySelector('.hint:last-child').innerHTML =
+    'Положить в <code>garrysmod/lua/autorun/</code> (не в client!).<br>' +
+    'Зажмите C → ПКМ по NPC или рэгдоллу → «Запустить анимацию».<br>' +
+    'Анимации должны быть скомпилированы в модель сущности.';
+})();
+
+function renderLuaList(){
+  const box = $('luaAnimHint');
+  box.innerHTML = '';
+  if(!App.anims.length){
+    box.textContent = 'Список появится после создания анимаций';
+    $('btnLua').disabled = true;
+    return;
+  }
+  for(const a of App.anims){
+    const l = document.createElement('label');
+    l.className = 'check';
+    const c = document.createElement('input');
+    c.type = 'checkbox'; c.checked = !luaOff.has(a.id);
+    c.onchange = ()=>{ c.checked ? luaOff.delete(a.id) : luaOff.add(a.id); };
+    l.append(c, document.createTextNode(' ' + a.name));
+    box.appendChild(l);
+  }
+  $('btnLua').disabled = false;
+}
+
+const _renderAnims6 = renderAnims;
+renderAnims = function(){ _renderAnims6(); renderLuaList(); };
+
+function buildLua(){
+  const list = App.anims.filter(a=>!luaOff.has(a.id));
+  const bake = $('bakeSpeed') && $('bakeSpeed').checked;
+  const q = s=>JSON.stringify(String(s));
+  const rows = list.map(a=>`  { name = ${q(a.name)}, loop = ${a.loop ? 'true' : 'false'}, rate = ${bake ? 1 : r3(a.speed)} },`).join('\n');
+  let mdl = $('luaModel').value.trim();
+  if(!mdl){
+    const mn = $('qcModelName').value.trim().replace(/^models\//i, '');
+    if(mn) mdl = 'models/' + mn;
+  }
+  return LUA_TPL
+    .replace('__NPC__', $('luaNpc').checked ? 'true' : 'false')
+    .replace('__RAG__', $('luaRag').checked ? 'true' : 'false')
+    .replace('__OTHER__', $('luaOther').checked ? 'true' : 'false')
+    .replace('__ANIMMODEL__', ()=>q(mdl))
+    .replace('__METHOD__', q($('luaRagMethod').value))
+    .replace('__ANIMS__', ()=>rows);
+}
+
+$('btnLua').onclick = ()=>{
+  if(!App.anims.filter(a=>!luaOff.has(a.id)).length){ toast('Отметьте хотя бы одну анимацию', true); return; }
+  let name = sanitizeName($('luaName').value) || 'anim_menu.lua';
+  if(!/\.lua$/i.test(name)) name += '.lua';
+  downloadText(name, buildLua());
+  log('Lua скачан: ' + name, 'ok');
+};
+
+(function(){
+  const l = document.createElement('label');
+  l.className = 'check';
+  l.innerHTML = '<input type="checkbox" id="luaOther" checked> Другие сущности (props и т.д.)';
+  $('luaRag').parentNode.after(l);
+})();
+
+renderLuaList();
+log('Этап 6: Lua-генератор готов.', 'ok');
+
+/* ===== Этап 7а: проект (сохранить/загрузить всё состояние) ===== */
+const Proj = (() => {
+  const TAs = { Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array };
+  const u8ToB64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const b64ToU8 = b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+  const say = (m) => { try { if (typeof toast === 'function') toast(m); } catch (e) {} try { if (typeof log === 'function') log(m); } catch (e) {} };
+  const call = (n, ...a) => {
+    try { const f = eval(n); if (typeof f === 'function') return f(...a); }
+    catch (e) { if (!(e instanceof ReferenceError)) console.warn('[proj]', n, e); }
+  };
+
+  function kind(v) {
+    if (v === null) return 'prim';
+    const t = typeof v;
+    if (t === 'function' || t === 'symbol' || t === 'undefined') return 'skip';
+    if (t !== 'object') return 'prim';
+    if (v instanceof ArrayBuffer) return 'ab';
+    if (ArrayBuffer.isView(v)) return TAs[v.constructor.name] ? 'ta' : 'skip';
+    if (typeof Blob !== 'undefined' && v instanceof Blob) return 'blob';
+    if (Array.isArray(v)) return 'arr';
+    const p = Object.getPrototypeOf(v);
+    if (p !== Object.prototype && p !== null) return 'skip';      // three.js, DOM и т.п.
+    for (const k in v) if (typeof v[k] === 'function') return 'skip'; // «модули» с методами
+    return 'obj';
+  }
+
+  function count(v, cnt) {
+    const k = kind(v);
+    if (k === 'skip' || k === 'prim') return;
+    const c = (cnt.get(v) || 0) + 1; cnt.set(v, c);
+    if (c > 1) return;
+    if (k === 'arr') for (let i = 0; i < v.length; i++) count(v[i], cnt);
+    else if (k === 'obj') for (const key in v) count(v[key], cnt);
+  }
+
+  function pack(v, ctx) {
+    const k = kind(v);
+    if (k === 'skip') return undefined;
+    if (k === 'prim') return (typeof v === 'number' && !isFinite(v)) ? { $n: String(v) } : v;
+    const shared = ctx.cnt.get(v) > 1;
+    if (shared && ctx.ids.has(v)) return { $r: ctx.ids.get(v) };
+    let id; if (shared) { id = ctx.ids.size; ctx.ids.set(v, id); }
+    let out;
+    if (k === 'ab') out = { $t: 'ab', b: u8ToB64(new Uint8Array(v)) };
+    else if (k === 'ta') out = { $t: 'ta', k: v.constructor.name, b: u8ToB64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) };
+    else if (k === 'blob') out = { $t: 'blob', n: v.name || '', ty: v.type || '', b: ctx.blobs.get(v) };
+    else if (k === 'arr') {
+      const a = new Array(v.length);
+      for (let i = 0; i < v.length; i++) { const x = pack(v[i], ctx); a[i] = (x === undefined) ? null : x; }
+      out = shared ? { $t: 'arr', v: a } : a;
+    } else {
+      out = {};
+      for (const key in v) { const x = pack(v[key], ctx); if (x !== undefined) out[key] = x; }
+    }
+    if (shared) out.$i = id;
+    return out;
+  }
+
+  function unpack(v, ctx) {
+    if (v === null || typeof v !== 'object') return v;
+    const reg = (id, o) => { if (id !== undefined) ctx.byId.set(id, o); return o; };
+    if (Array.isArray(v)) { const r = []; for (let i = 0; i < v.length; i++) r.push(unpack(v[i], ctx)); return r; }
+    if (v.$r !== undefined) return ctx.byId.get(v.$r);
+    if (v.$n !== undefined) return Number(v.$n);
+    switch (v.$t) {
+      case 'ab': return reg(v.$i, b64ToU8(v.b).buffer);
+      case 'ta': { const u = b64ToU8(v.b), C = TAs[v.k]; return reg(v.$i, new C(u.buffer, 0, u.byteLength / C.BYTES_PER_ELEMENT)); }
+      case 'blob': { const u = b64ToU8(v.b); return reg(v.$i, v.n ? new File([u], v.n, { type: v.ty }) : new Blob([u], { type: v.ty })); }
+      case 'arr': { const r = []; reg(v.$i, r); for (let i = 0; i < v.v.length; i++) r.push(unpack(v.v[i], ctx)); return r; }
+    }
+    const r = {}; reg(v.$i, r);
+    for (const k in v) if (k !== '$i') r[k] = unpack(v[k], ctx);
+    return r;
+  }
+
+  function saveBlob(name, blob) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+
+  async function save() {
+    const app = {};
+    for (const key of Object.keys(App)) if (kind(App[key]) !== 'skip') app[key] = App[key];
+    const fields = {};
+    document.querySelectorAll('input[id],select[id],textarea[id]').forEach(el => {
+      if (el.type === 'file' || el.type === 'button') return;
+      fields[el.id] = (el.type === 'checkbox' || el.type === 'radio') ? el.checked : el.value;
+    });
+    const root = { app }, cnt = new Map();
+    count(root, cnt);
+    const blobs = new Map();
+    for (const o of cnt.keys()) {
+      if (typeof Blob !== 'undefined' && o instanceof Blob) blobs.set(o, u8ToB64(new Uint8Array(await o.arrayBuffer())));
+    }
+    const packed = pack(root, { cnt, ids: new Map(), blobs });
+    const json = JSON.stringify({ sas: 1, ver: 1, saved: new Date().toISOString(), root: packed, fields });
+    saveBlob('SAS_project.json', new Blob([json], { type: 'application/json' }));
+    say('Проект сохранён: SAS_project.json (' + (json.length / 1048576).toFixed(1) + ' МБ)');
+  }
+
+  async function load(file) {
+    const data = JSON.parse(await file.text());
+    if (!data || data.sas !== 1) throw new Error('это не проект Source Anim Studio');
+    const root = unpack(data.root, { byId: new Map() });
+    const app = (root && root.app) || {};
+    for (const k of Object.keys(app)) {
+      if (Array.isArray(App[k]) && Array.isArray(app[k])) {
+        App[k].length = 0;
+        for (let i = 0; i < app[k].length; i++) App[k].push(app[k][i]);
+      } else App[k] = app[k];
+    }
+    // пересобрать производные данные файлов (разбор SMD/QC/FBX)
+    (App.files || []).forEach(f => { try { call('analyzeFile', f); } catch (e) { console.warn(e); } });
+    // перерисовать списки (вызываются те, что существуют)
+    ['renderFiles', 'renderAnims', 'renderAnimList', 'updateAnimList', 'refreshAnimList', 'refreshSelects'].forEach(n => call(n));
+    // значения полей
+    const els = [];
+    for (const id in (data.fields || {})) {
+      const el = document.getElementById(id);
+      if (!el || el.type === 'file') continue;
+      if (el.type === 'checkbox' || el.type === 'radio') el.checked = !!data.fields[id]; else el.value = data.fields[id];
+      els.push(el);
+    }
+    els.forEach(el => {
+      try { el.dispatchEvent(new Event((el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input', { bubbles: true })); } catch (e) {}
+    });
+    if (App.anims && App.anims.length) call('selectAnim', 0);
+    say('Проект загружен: файлов ' + (App.files ? App.files.length : 0) + ', анимаций ' + (App.anims ? App.anims.length : 0));
+  }
+
+  // VMT для ref-коробок (кладётся в materials/<первый $cdmaterials>/ref_box.vmt)
+  function vmt() {
+    const mats = ((document.getElementById('qcMats') || {}).value || '').split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+    const dir = (mats[0] || 'models/').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const name = (typeof REF_MAT !== 'undefined' ? REF_MAT : 'ref_box');
+    const text = '"VertexLitGeneric"\r\n{\r\n\t"$basetexture" "dev/dev_measuregeneric01b"\r\n\t"$model" 1\r\n}\r\n';
+    saveBlob(name + '.vmt', new Blob([text], { type: 'text/plain' }));
+    say('Положи ' + name + '.vmt в materials/' + (dir ? dir + '/' : '') + ' (текстуру в $basetexture можно заменить)');
+  }
+
+  function mountUI() {
+    const fi = document.createElement('input');
+    fi.type = 'file'; fi.accept = '.json,.sasproj'; fi.style.display = 'none';
+    fi.addEventListener('change', async () => {
+      const f = fi.files[0]; fi.value = '';
+      if (!f) return;
+      try { await load(f); } catch (e) { console.error(e); say('Ошибка загрузки проекта: ' + e.message); }
+    });
+    document.body.appendChild(fi);
+
+    const allBtn = [...document.querySelectorAll('button')].find(b => /скачать\s+вс[её]/i.test(b.textContent));
+    const wrap = document.createElement('span');
+    wrap.style.cssText = 'display:inline-flex;gap:6px;margin-left:6px;flex-wrap:wrap;align-items:center';
+    const mk = (txt, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = txt; b.title = title;
+      if (allBtn) b.className = allBtn.className;
+      b.addEventListener('click', fn);
+      wrap.appendChild(b);
+    };
+    mk('💾 Проект', 'Сохранить проект целиком (файлы, анимации, настройки)', () => save().catch(e => { console.error(e); say('Ошибка сохранения: ' + e.message); }));
+    mk('📂 Открыть проект', 'Загрузить ранее сохранённый проект', () => fi.click());
+    mk('VMT для ref', 'Скачать ref_box.vmt', vmt);
+
+    if (allBtn) {
+      allBtn.insertAdjacentElement('afterend', wrap);
+      // «Скачать всё» теперь заодно отдаёт файл проекта
+      allBtn.addEventListener('click', () => setTimeout(() => save().catch(e => console.error(e)), 600));
+    } else {
+      wrap.style.cssText += ';position:fixed;left:10px;bottom:10px;z-index:9999;background:#222;padding:6px;border-radius:6px';
+      document.body.appendChild(wrap);
+    }
+  }
+  mountUI();
+  return { save, load, vmt };
+})();
+
+renderFiles();
+refreshSelects();
+log('Интерфейс готов. Этап 1 из 7.', 'ok');
+</script>
+</body>
+</html>

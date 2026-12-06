@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WOOWZ — Мигратор ссылок и кода</title>
+<style>
+  :root {
+    --bg: #090b10; --card: #131722; --accent: #3b82f6; --accent-hover: #2563eb;
+    --text: #f1f5f9; --text-dim: #64748b; --border: #1e293b; --success: #10b981;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 24px; display: flex; justify-content: center;
+  }
+  .app { max-width: 1050px; width: 100%; }
+  .header { text-align: center; margin-bottom: 20px; }
+  .logo { font-size: 26px; font-weight: 800; color: var(--accent); margin: 0; }
+  .desc { color: var(--text-dim); font-size: 14px; margin-top: 6px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px; margin-bottom: 16px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  .url-config {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px;
+  }
+  @media (max-width: 700px) { .url-config { grid-template-columns: 1fr; } }
+  label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 4px; font-weight: 600; }
+  input[type="text"], select {
+    width: 100%; background: #0c0f17; color: #e2e8f0; border: 1px solid var(--border);
+    padding: 8px 12px; border-radius: 6px; outline: none; font-size: 13px; font-family: monospace;
+  }
+  input[type="text"]:focus, select:focus { border-color: var(--accent); }
+  .grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;
+  }
+  @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+  .pane { display: flex; flex-direction: column; }
+  .pane-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--text-dim);
+  }
+  textarea {
+    width: 100%; height: 380px; background: #0c0f17; color: #e2e8f0;
+    border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+    font-family: Consolas, "Fira Code", monospace; font-size: 12.5px;
+    line-height: 1.5; outline: none; resize: vertical; white-space: pre;
+  }
+  textarea:focus { border-color: var(--accent); }
+  .actions {
+    display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  }
+  .btn {
+    background: var(--accent); color: white; border: none; padding: 10px 18px;
+    border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 14px;
+    transition: 0.2s; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { background: var(--accent-hover); }
+  .btn-outline {
+    background: transparent; border: 1px solid var(--border); color: var(--text);
+  }
+  .btn-outline:hover { background: #1a2234; border-color: var(--accent); }
+  .stats {
+    font-size: 13px; color: var(--text-dim); display: flex; gap: 15px; align-items: center; flex-wrap: wrap;
+  }
+  .stats b { color: var(--success); }
+  .pill {
+    background: #1e293b; color: #94a3b8; font-size: 11px; padding: 3px 8px;
+    border-radius: 12px; font-family: monospace;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="header">
+    <h1 class="logo">🔄 WOOWZ LINK & CODE MIGRATOR</h1>
+    <div class="desc">Умная замена ссылок и названий треков (с поддержкой треков без .mp3)</div>
+  </div>
+
+  <div class="card">
+    <!-- Настройка доменов -->
+    <div class="url-config">
+      <div>
+        <label>Старая ссылка до папки:</label>
+        <input type="text" id="oldBaseUrl" value="https://woowz11.github.io/woowzsite/source/woowzcore/musics/">
+      </div>
+      <div>
+        <label>Новая ссылка до папки:</label>
+        <input type="text" id="newBaseUrl" value="https://woowzcore.github.io/Music/Music/Pack1/">
+      </div>
+    </div>
+
+    <!-- Настройка обработки расширения .mp3 -->
+    <div style="margin-bottom: 16px;">
+      <label>Режим обработки расширения (.mp3):</label>
+      <select id="extMode">
+        <option value="auto" selected>Умный режим (если было .mp3 — оставить, если не было — не добавлять)</option>
+        <option value="url_only">Добавлять .mp3 только в ссылках http/https (в обычном тексте оставить как было)</option>
+        <option value="always_add">Всегда добавлять .mp3 (даже если в коде было без .mp3)</option>
+        <option value="always_strip">Всегда убирать .mp3 (получить чистые названия)</option>
+      </select>
+    </div>
+
+    <div class="grid">
+      <!-- Левая панель: Исходный код -->
+      <div class="pane">
+        <div class="pane-header">
+          <span>Исходный код / ссылки / таблицы:</span>
+          <button class="btn-outline" style="padding: 2px 8px; font-size: 11px;" id="pasteDemoBtn">Вставить пример</button>
+        </div>
+        <textarea id="inputCode" placeholder="Вставьте сюда любой код, Lua-таблицу, JSON, конфиг или ссылки..."></textarea>
+      </div>
+
+      <!-- Правая панель: Результат -->
+      <div class="pane">
+        <div class="pane-header">
+          <span>Сконвертированный результат:</span>
+          <button class="btn" style="padding: 4px 10px; font-size: 11px;" id="copyBtn">Скопировать</button>
+        </div>
+        <textarea id="outputCode" readonly placeholder="Здесь появится готовый код..."></textarea>
+      </div>
+    </div>
+
+    <div class="actions">
+      <div class="stats">
+        <span>Заменено ссылок: <b id="linksCount">0</b></span>
+        <span>Заменено треков: <b id="tracksCount">0</b></span>
+        <span class="pill" id="dictSize">База: ...</span>
+      </div>
+
+      <div style="display: flex; gap: 8px;">
+        <button class="btn-outline btn" id="clearBtn">Очистить</button>
+        <button class="btn" id="convertBtn">Конвертировать ➔</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// Полная обновленная база соответствий
+const RAW_DICTIONARY = [
+  ["alone land.mp3", "Kristina-Dzeytova---Land-of-Loney.mp3"],
+  ["Art Fact - Whom Are You Dancing For_.mp3", "Art-Fact---Whom-Are-You-Dancing-For.mp3"],
+  ["Avith Ortega - Betrayal.mp3", "Avith-Ortega,Akira-Yamaoka---Betrayal.mp3"],
+  ["Avith Ortega - Dopamine for Her Professing - Edit.mp3", "Avith-Ortega---Dopamine-for-Her-Professing-Edit.mp3"],
+  ["Avith Ortega - Leisure Time.mp3", "Avith-Ortega---Leisure-Time.mp3"],
+  ["Betatrip - useless.mp3", "Betatrip---useless.mp3"],
+  ["Blod Besvimelse - Misanthrop.mp3", "Blod-Besvimelse---Misanthrop.mp3"],
+  ["Constant Smiles - Restlessness (I Dont Sleep Well).mp3", "Constant-Smiles---Restlessness-I-Dont-Sleep-Well.mp3"],
+  ["crossing bridges - Deep Under the Surface of Level 7.mp3", "crossing-bridges,Violet-A.-Foster---Deep-Under-the-Surface-of-Level-7.mp3"],
+  ["crossing bridges - Lighters.mp3", "crossing-bridges,Violet-A.-Foster---Lighters.mp3"],
+  ["crossing bridges - WaterWorld43.mp3", "crossing-bridges,Violet-A.-Foster---WaterWorld43.mp3"],
+  ["Cult Member - The Ravedeath Still Hurts.mp3", "Cult-Member---The-Ravedeath-Still-Hurts.mp3"],
+  ["Cult Member - U Weren't Here I Really Miss You.mp3", "Cult-Member,Mia-Martina---U-Werent-Here-I-Really-Miss-You.mp3"],
+  ["CXRGI - weeping (Slowed).mp3", "CXRGI---weeping-Slowed.mp3"],
+  ["Dargaard - The Infinite.mp3", "Dargaard---The-Infinite.mp3"],
+  ["Dargaard - Thy Fleeing Time.mp3", "Dargaard---Thy-Fleeing-Time.mp3"],
+  ["DJ DR4GM4SHROOM - INTERN3T EXPLOR3R.mp3", "DJ-DR4GM4SHROOM---INTERN3T-EXPLOR3R.mp3"],
+  ["Dottie Evans - Tonight You Belong to Me.mp3", "Dottie-Evans,Audrey-Marsh---Tonight-You-Belong-to-Me.mp3"],
+  ["dxnrm - restless dreams.mp3", "dxnrm---restless-dreams.mp3"],
+  ["dxnrm - why i'm here.mp3", "dxnrm---why-im-here.mp3"],
+  ["DXXDLY - Eerie.mp3", "DXXDLY---Eerie.mp3"],
+  ["EDARUMA - Recent Past.mp3", "EDARUMA---Recent-Past.mp3"],
+  ["fadinglight - company.mp3", "fadinglight---company.mp3"],
+  ["FM Skyline - body_texture render.mp3", "FM-Skyline---bodytexture-render.mp3"],
+  ["FM Skyline - Harlequin.mp3", "FM-Skyline---Harlequin.mp3"],
+  ["Glwzbll - GLW2000.mp3", "Glwzbll---GLW2000.mp3"],
+  ["Green-House - Xylem.mp3", "Green-House---Xylem.mp3"],
+  ["Grouper - Poison Tree.mp3", "Grouper---Poison-Tree.mp3"],
+  ["Harold Budd - LAventure.mp3", "Harold-Budd,Robin-Guthrie---LAventure.mp3"],
+  ["Kero Kero Bonito - I'd Rather Sleep.mp3", "Kero-Kero-Bonito---Id-Rather-Sleep.mp3"],
+  ["KISYZ - Six Forty Seven.mp3", "KISYZ---Six-Forty-Seven.mp3"],
+  ["latex fruit - Loveme2.mp3", "latex-fruit---Loveme2.mp3"],
+  ["Lemon Demon - Brodyquest.mp3", "Lemon-Demon---Brodyquest.mp3"],
+  ["Lifeformed - Undiscovery.mp3", "Lifeformed---Undiscovery.mp3"],
+  ["LobotomyCorporation OST  - Second Warning.mp3", "Studio-EIM---Second-Warning.mp3"],
+  ["Lustre - Let Go Like Leaves of Fall.mp3", "Lustre---Let-Go-Like-Leaves-of-Fall.mp3"],
+  ["Lustre - Petrichor.mp3", "Lustre---Petrichor.mp3"],
+  ["Marc Acardipane - Return to Zero Beztebya.mp3", "Marc-Acardipane---Return-to-Zero-Beztebya.mp3"],
+  ["mayten - self reflection.mp3", "mayten---self-reflection.mp3"],
+  ["Mega Degrod - Athoth a go!! go!!!.mp3", "Machine-Girl---Athoth-a-Go-Go.mp3"],
+  ["Mega Degrod - Xleepy.mp3", "Machine-Girl---Xleepy.mp3"],
+  ["Mietze Conte - d(-_-)b dreaming of your latte art d(-_-)b.mp3", "Mietze-Conte,1tbsp---d-_-b-dreaming-of-your-latte-art-d-_-b.mp3"],
+  ["Mild High Club - Homage.mp3", "Mild-High-Club---Homage.mp3"],
+  ["Molina - Hey Kids.mp3", "Molina,Late-Verlane---Hey-Kids.mp3"],
+  ["myxtica - Old Doll (out of tune) (slowed).mp3", "myxtica---Old-Doll-out-of-tune-slowed.mp3"],
+  ["naran ratan - Forevertime Journeys II.mp3", "naran-ratan---Forevertime-Journeys-II.mp3"],
+  ["Nmesh - track 2.mp3", "Nmesh---heart-is-a-fern.mp3"],
+  ["Nmesh - track.mp3", "Nmesh---explore-zen-garden.mp3"],
+  ["Noisemaker - Magna Aliqua.mp3", "Noisemaker---Magna-Aliqua.mp3"],
+  ["Oliver Buckland - backroom labyrinth.mp3", "Oliver-Buckland---backroom-labyrinth.mp3"],
+  ["Oliver Buckland - Dead God Graveyard.mp3", "Oliver-Buckland---Dead-God-Graveyard.mp3"],
+  ["Oliver Buckland - espial.mp3", "Oliver-Buckland---espial.mp3"],
+  ["Oliver Buckland - vacillate.mp3", "Oliver-Buckland---vacillate.mp3"],
+  ["Oneheart - snowfall.mp3", "Oneheart,reidenshi---snowfall.mp3"],
+  ["Paavoharju - Valo tihkuu kaiken lapi.mp3", "Paavoharju---Valo-tihkuu-kaiken-lapi.mp3"],
+  ["Pathetic - escalator.mp3", "pathetic240px---escalator.mp3"],
+  ["permskiy krai - The Virus.mp3", "PERMSKY-KRAY---The-Virus.mp3"],
+  ["Piers Baron - The Last Night on Earth.mp3", "Piers-Baron---The-Last-Night-on-Earth.mp3"],
+  ["Polligopkalo - bloodyangel.mp666.mp3", "Polligopkalo,epellepsi---bloodyangel.mp666.mp3"],
+  ["Pye Corner Audio - Hollow Earth.mp3", "Pye-Corner-Audio---Hollow-Earth.mp3"],
+  ["Ray Lynch.mp3", "Tom-Canning,Ray-Lynch---The-Oh-Of-Pleasure-Ray-Lynch.mp3"],
+  ["Raymond Scott - Portofino 2.mp3", "Raymond-Scott---Portofino-2.mp3"],
+  ["Robin Guthrie - Imperial.mp3", "Robin-Guthrie---Imperial.mp3"],
+  ["rodr1se - Hardstyle Drill 2009.mp3", "rodr1se---Hardstyle-Drill-2009.mp3"],
+  ["Rory in early 20s - track 2.mp3", "Rory-in-early-20s---time-bathed-in-blood.mp3"],
+  ["Rory in early 20s - track.mp3", "Rory-in-early-20s---get-inside-that-box.mp3"],
+  ["rvfzme - Char.mp3", "rvfzme---Char.mp3"],
+  ["Sacre - An Ending (Arena Tv Series).mp3", "Sacre---An-Ending-Arena-Tv-Series.mp3"],
+  ["Saul Stokes - Intra-Fantasy.mp3", "Saul-Stokes---Intra-Fantasy.mp3"],
+  ["Saul Stokes - Spirit Control.mp3", "Saul-Stokes---Spirit-Control.mp3"],
+  ["Saul Stokes - The Telecine Ensemble.mp3", "Saul-Stokes---The-Telecine-Ensemble.mp3"],
+  ["Seamoon - Six Synergies.mp3", "Seamoon---Six-Synergies.mp3"],
+  ["Snow Strippers - Fantasy.mp3", "Snow-Strippers---Fantasy.mp3"],
+  ["Snow Strippers - Wont Be Back Again.mp3", "Snow-Strippers---Wont-Be-Back-Again.mp3"],
+  ["Spatial Manufacture Ltd..mp3", "Spatial-Manufacture-Ltd.,Kurohitsugi---Light-from-the-window.mp3"],
+  ["Ssaliva - Arrow.mp3", "Ssaliva---Arrow.mp3"],
+  ["stvrshine - At the Speed of Light.mp3", "stvrshine---At-the-Speed-of-Light.mp3"],
+  ["stvrshine - Constant Anxiety.mp3", "stvrshine---Constant-Anxiety.mp3"],
+  ["t e l e p a t h - track 2.mp3", "t-e-l-e-p-a-t-h---Glowing-eyes.mp3"],
+  ["t e l e p a t h - track 3.mp3", "t-e-l-e-p-a-t-h---Lonely-night.mp3"],
+  ["t e l e p a t h - track 4.mp3", "t-e-l-e-p-a-t-h---Light-in-the-sky.mp3"],
+  ["t e l e p a t h - track.mp3", "t-e-l-e-p-a-t-h,Televape---My-beloved-firearm.mp3"],
+  ["T.G.T.B. - Derelict.mp3", "T.G.T.B.---Derelict.mp3"],
+  ["TPFL - track.mp3", "TPFL,Mike-Klubnika---Mafia-gun-Dance.mp3"],
+  ["VAPERROR - Start Up.mp3", "VAPERROR---Start-Up.mp3"],
+  ["VHS Logos - Sony.mp3", "VHS-Logos---Sony.mp3"],
+  ["Viselnik - Dying Nature.mp3", "Viselnik,Valeria-Reine---Dying-Nature.mp3"],
+  ["Visonia - The Amethyst City.mp3", "Visonia---The-Amethyst-City.mp3"],
+  ["Visonia - The Moon Doesn't Want to Look at You.mp3", "Visonia---The-Moon-Doesnt-Want-to-Look-at-You.mp3"],
+  ["Wayne Hill - Left Bank Two (Vision On Gallery Theme).mp3", "Wayne-Hill---Left-Bank-Two-Vision-On-Gallery-Theme.mp3"],
+  ["Whitewoods - Beat Street.mp3", "Whitewoods---Beat-Street.mp3"],
+  ["Xxtarlit.mp3", "Xxtarlit---Gee-gee-gee-Zee-zee-zee.mp3"],
+  ["Yabujin - CHALICE OF MIND.mp3", "Yabujin---CHALICE-OF-MIND.mp3"],
+  ["yandere - dreamcore.mp3", "Yandere---dreamcore.mp3"],
+  ["ZanZiglatore.mp3", "ZanZiglatore---its-just-burning-memory.mp3"],
+  ["special\\woowzcore_music.mp3", "Pilotredsun---Greetings.mp3"],
+  ["special/woowzcore_music.mp3", "Pilotredsun---Greetings.mp3"]
+];
+
+function stripExt(str) {
+  return str.replace(/\.mp3$/i, '');
+}
+
+function escapeRegExp(string) {
+  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Очищаем от .mp3 и сортируем по длине (самые длинные имена заменяются первыми для исключения конфликтов)
+const TRACKS_CLEAN_MAP = RAW_DICTIONARY.map(([oldRaw, newRaw]) => {
+  return {
+    oldClean: stripExt(oldRaw),
+    newClean: stripExt(newRaw)
+  };
+}).sort((a, b) => b.oldClean.length - a.oldClean.length);
+
+$('dictSize').innerText = `База: ${TRACKS_CLEAN_MAP.length} записей`;
+
+function migrateCode(input) {
+  if (!input) return { text: '', linksCount: 0, tracksCount: 0 };
+
+  let text = input;
+  let linksCount = 0;
+  let tracksCount = 0;
+
+  const oldBase = $('oldBaseUrl').value.trim();
+  const newBase = $('newBaseUrl').value.trim();
+  const mode = $('extMode').value;
+
+  // 1. Заменяем базу URL
+  if (oldBase && newBase) {
+    const baseRegex = new RegExp(escapeRegExp(oldBase), 'gi');
+    text = text.replace(baseRegex, () => {
+      linksCount++;
+      return newBase;
+    });
+  }
+
+  // 2. Заменяем треки (умное определение наличия .mp3 и экранирование)
+  for (const item of TRACKS_CLEAN_MAP) {
+    let oldPatt = escapeRegExp(item.oldClean);
+    // Поддержка прямых и обратных слешей для special\track
+    oldPatt = oldPatt.replace(/special(\\\/|\\\\)/gi, 'special[\\\\/]');
+
+    // Регулярное выражение: ищет имя трека и ОПЦИОНАЛЬНО захватывает расширение .mp3
+    const regex = new RegExp(`(${oldPatt})(\\.mp3)?`, 'gi');
+
+    text = text.replace(regex, (match, matchedName, matchedExt, offset, fullStr) => {
+      tracksCount++;
+      const hadExt = Boolean(matchedExt);
+
+      // Проверяем, находится ли найденный трек внутри URL
+      const prevSubstr = fullStr.substring(Math.max(0, offset - 120), offset);
+      const isInsideUrl = /(https?:\/\/[^\s"'`<>]+)$/i.test(prevSubstr);
+
+      let appendExt = false;
+      if (mode === 'auto') {
+        appendExt = hadExt;
+      } else if (mode === 'url_only') {
+        appendExt = isInsideUrl ? true : hadExt;
+      } else if (mode === 'always_add') {
+        appendExt = true;
+      } else if (mode === 'always_strip') {
+        appendExt = false;
+      }
+
+      return item.newClean + (appendExt ? '.mp3' : '');
+    });
+  }
+
+  return { text, linksCount, tracksCount };
+}
+
+function process() {
+  const input = $('inputCode').value;
+  const { text, linksCount, tracksCount } = migrateCode(input);
+  $('outputCode').value = text;
+  $('linksCount').innerText = linksCount;
+  $('tracksCount').innerText = tracksCount;
+}
+
+$('inputCode').addEventListener('input', process);
+$('oldBaseUrl').addEventListener('input', process);
+$('newBaseUrl').addEventListener('input', process);
+$('extMode').addEventListener('change', process);
+$('convertBtn').addEventListener('click', process);
+
+$('clearBtn').onclick = () => {
+  $('inputCode').value = '';
+  $('outputCode').value = '';
+  $('linksCount').innerText = '0';
+  $('tracksCount').innerText = '0';
+};
+
+$('copyBtn').onclick = () => {
+  const out = $('outputCode');
+  if (!out.value) return;
+  navigator.clipboard.writeText(out.value).then(() => {
+    const btn = $('copyBtn');
+    const oldText = btn.innerText;
+    btn.innerText = 'Скопировано! ✓';
+    btn.style.background = 'var(--success)';
+    setTimeout(() => {
+      btn.innerText = oldText;
+      btn.style.background = 'var(--accent)';
+    }, 1500);
+  });
+};
+
+// Пример для быстрой проверки
+$('pasteDemoBtn').onclick = () => {
+  const demo = `-- Пример конфига в Garry's Mod (Смешанный: с .mp3 и БЕЗ него)
+-- 1. Ссылка С расширением .mp3
+local url1 = "https://woowz11.github.io/woowzsite/source/woowzcore/musics/EDARUMA - Recent Past.mp3"
+
+-- 2. Ссылка БЕЗ расширения .mp3
+local url2 = "https://woowz11.github.io/woowzsite/source/woowzcore/musics/Whitewoods - Beat Street"
+
+-- 3. Таблица с именами без .mp3 (с апострофами, скобками и двойными дефисами)
+local playlist = {
+    ["Art Fact - Whom Are You Dancing For_"] = 140,
+    ["Avith Ortega - Dopamine for Her Professing - Edit"] = 210,
+    ["Visonia - The Moon Doesn't Want to Look at You"] = 185,
+    ["myxtica - Old Doll (out of tune) (slowed)"] = 120,
+    ["alone land"] = 180,
+    ["special\\woowzcore_music"] = 99
+}
+
+-- 4. Обычный список строк с .mp3
+local fileList = {
+    "Nmesh - track 2.mp3",
+    "Nmesh - track.mp3",
+    "Mega Degrod - Athoth a go!! go!!!.mp3"
+}`;
+  $('inputCode').value = demo;
+  process();
+};
+</script>
+</body>
+</html>

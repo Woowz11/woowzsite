@@ -464,7 +464,7 @@ const html = `
 </div>
 
 <audio id="AUTOPLAY" loop>
-		<source src="../source/woowzcore/musics/special/woowzcore_music.mp3" type="audio/mpeg">
+	<source src="../source/woowzcore/musics/special/woowzcore_music.mp3" type="audio/mpeg">
 </audio>
 `;
 

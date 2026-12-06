@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MP3 Сжатие</title>
+<style>
+  :root {
+    --bg: #0b0e14; --card: #151a24; --accent: #3b82f6; --accent-hover: #2563eb;
+    --text: #f1f5f9; --text-dim: #64748b; --border: #1e293b; --danger: #ef4444;
+    --success: #10b981; --warning: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 24px; display: flex; justify-content: center;
+  }
+  .app { max-width: 800px; width: 100%; }
+  .header { text-align: center; margin-bottom: 24px; }
+  .logo { font-size: 28px; font-weight: 800; color: var(--accent); margin: 0; }
+  .desc { color: var(--text-dim); font-size: 14px; margin-top: 6px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px; margin-bottom: 16px;
+  }
+  .drop-box {
+    border: 2px dashed var(--border); border-radius: 10px;
+    padding: 30px 20px; text-align: center; cursor: pointer;
+    background: #0f131c; transition: 0.2s;
+  }
+  .drop-box:hover, .drop-box.dragover { border-color: var(--accent); background: #161c2b; }
+  .settings-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px; margin: 15px 0 10px 0;
+  }
+  label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 6px; }
+  select {
+    background: #0b0e14; color: #fff; border: 1px solid var(--border);
+    padding: 9px 12px; border-radius: 6px; outline: none; font-size: 13px; width: 100%;
+  }
+  .checkbox-row {
+    background: #0f131c; border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 14px; margin-bottom: 15px; display: flex; align-items: center;
+  }
+  .checkbox-label {
+    display: flex; align-items: center; gap: 10px; cursor: pointer;
+    font-size: 13px; color: var(--text); user-select: none; line-height: 1.4;
+  }
+  .checkbox-label input {
+    width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; margin: 0; flex-shrink: 0;
+  }
+  .checkbox-label code {
+    background: #1e293b; color: #93c5fd; padding: 2px 6px; border-radius: 4px; font-size: 12px;
+  }
+  .btn {
+    background: var(--accent); color: white; border: none; padding: 12px;
+    border-radius: 6px; font-weight: 600; cursor: pointer; width: 100%; font-size: 15px;
+    transition: 0.2s;
+  }
+  .btn:hover { background: var(--accent-hover); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .bar-bg { height: 10px; background: #0b0e14; border-radius: 5px; overflow: hidden; margin: 15px 0; }
+  .bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.08s linear; }
+  .stats { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-dim); margin-bottom: 8px; font-weight: 500; }
+  .list-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-top: 15px; margin-bottom: 8px; font-size: 13px; font-weight: 600;
+  }
+  .btn-text-danger {
+    background: none; border: none; color: var(--danger); font-size: 12px;
+    cursor: pointer; padding: 4px 8px; border-radius: 4px;
+  }
+  .btn-text-danger:hover { background: rgba(239, 68, 68, 0.15); }
+  .file-list {
+    max-height: 220px; overflow-y: auto; background: #0b0e14;
+    border: 1px solid var(--border); border-radius: 8px; margin-bottom: 15px;
+  }
+  .file-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 12px; border-bottom: 1px solid #161c2b; font-size: 13px;
+  }
+  .file-item:last-child { border-bottom: none; }
+  .file-info {
+    display: flex; align-items: center; gap: 8px; overflow: hidden;
+    white-space: nowrap; text-overflow: ellipsis; max-width: 75%;
+  }
+  .file-name { overflow: hidden; text-overflow: ellipsis; }
+  .file-size { color: var(--text-dim); font-size: 11px; flex-shrink: 0; }
+  
+  .file-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .status-badge { font-size: 11px; padding: 2px 6px; border-radius: 4px; }
+  .status-ready { color: var(--text-dim); background: #161c2b; }
+  .status-processing { color: var(--warning); background: rgba(245, 158, 11, 0.15); }
+  .status-done { color: var(--success); background: rgba(16, 185, 129, 0.15); }
+  .status-error { color: var(--danger); background: rgba(239, 68, 68, 0.15); }
+  .del-btn {
+    background: none; border: none; color: var(--text-dim); cursor: pointer;
+    font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 4px;
+  }
+  .del-btn:hover { color: var(--danger); background: rgba(239, 68, 68, 0.15); }
+  #log {
+    background: #0b0e14; border: 1px solid var(--border); border-radius: 6px;
+    padding: 12px; height: 130px; overflow-y: auto; font-family: monospace;
+    font-size: 12px; color: var(--text-dim); white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <h1 class="logo">⚡ MP3 СЖАТИЕ</h1>
+    <div class="desc">Сжатие аудио для Garry's Mod и звуковые мем-эффекты</div>
+  </div>
+  <div class="card">
+    <div class="drop-box" id="dropZone">
+      <b style="color: var(--accent);">Перетащите аудиофайлы сюда</b><br>
+      <span style="font-size: 13px; color: var(--text-dim);">MP3, WAV, OGG, FLAC, M4A</span>
+      <input type="file" id="fileIn" multiple accept="audio/*" style="display:none">
+    </div>
+
+    <!-- Список треков -->
+    <div id="fileListWrapper" style="display: none;">
+      <div class="list-header">
+        <span id="listTitle">Выбранные треки (0)</span>
+        <button class="btn-text-danger" id="clearAllBtn">Очистить всё</button>
+      </div>
+      <div class="file-list" id="fileList"></div>
+    </div>
+
+    <div class="settings-grid">
+      <div>
+        <label>Качество (Битрейт):</label>
+        <select id="bitrate">
+          <option value="128">128 kbps (Студийный чистый звук, -60%)</option>
+          <option value="96">96 kbps (Идеальный баланс, -70%)</option>
+          <option value="80" selected>80 kbps (Дефолт: Оптимально для GMod, -80%)</option>
+          <option value="64">64 kbps (Ультракомпактный)</option>
+          <option value="40">40 kbps (Мягкое лоу-фай сжатие)</option>
+          <option value="32">32 kbps (Кнопочный телефон)</option>
+          <option value="16">16 kbps (Рация из 90-х)</option>
+          <option value="8">8 kbps (Картофельный звук 8k)</option>
+        </select>
+      </div>
+      <div>
+        <label>Шакализатор (Прогоны):</label>
+        <select id="passes">
+          <option value="1" selected>1 проход (Чистый звук)</option>
+          <option value="3">3 прохода (Легкие артефакты)</option>
+          <option value="5">5 проходов (Звук из бочки)</option>
+          <option value="10">10 проходов (Дипфрай)</option>
+          <option value="20">20 проходов (Звуковой ад)</option>
+        </select>
+      </div>
+      <div>
+        <label>Мем-эффекты (Коверкатель):</label>
+        <select id="fx">
+          <option value="none" selected>Обычный звук (Без эффектов)</option>
+          <option value="bassboost">🔊 Bass Boost / Ear Rape (Перегруз баса)</option>
+          <option value="nightcore">🐿️ Nightcore / Бурундуки (Ускорение + тон)</option>
+          <option value="slowed">🐌 Slowed (Замедление + атмосфера)</option>
+          <option value="demon">👹 Демонический голос (Супер-замедление)</option>
+          <option value="bitcrush">👾 8-Bit / Денди (Пиксельный хруст)</option>
+          <option value="underwater">🌊 Под водой / За стеной (Глухой звук)</option>
+          <option value="radio">📻 Старая рация (Телефонный фильтр)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Чекбокс изменения названия файла -->
+    <div class="checkbox-row">
+      <label class="checkbox-label">
+        <input type="checkbox" id="renameFormat" checked>
+        <span>
+          Формат для GitHub / GMod: <code>автор,автор---название.mp3</code><br>
+          <small style="color: var(--text-dim);">Удаляет скобки <code>()</code>, кавычки <code>''</code>, <code>!</code>. Пробелы в <code>-</code>, спецсимволы в <code>_</code>. Разделитель <code>---</code> только один.</small>
+        </span>
+      </label>
+    </div>
+
+    <div class="stats">
+      <span id="threadsCount">Ядер CPU: ...</span>
+      <span id="progressText">Ожидание файлов...</span>
+    </div>
+
+    <button id="convertBtn" class="btn" disabled>Начать сжатие</button>
+
+    <div class="bar-bg"><div class="bar-fill" id="progress"></div></div>
+
+    <div id="log">Готов к работе. Перетащите файлы.</div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let filesList = [];
+let isConverting = false;
+const CPU_THREADS = Math.max(2, navigator.hardwareConcurrency || 4);
+$('threadsCount').innerText = `Ядер CPU: ${CPU_THREADS}`;
+
+const log = msg => {
+  const l = $('log');
+  l.textContent += `[${new Date().toLocaleTimeString()}] ${msg}\n`;
+  l.scrollTop = l.scrollHeight;
+};
+
+// ==========================================
+// КОД ВОРКЕРА С АНТИ-КЛИППИНГОМ
+// ==========================================
+const workerScript = `
+importScripts('https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.all.js');
+self.onmessage = function(e) {
+  const { fileIndex, pass, totalPasses, leftRaw, rightRaw, kbps, sampleRate, channels, isBassBoost } = e.data;
+  const len = leftRaw.length;
+  const left = new Int16Array(len);
+  const mult = isBassBoost ? 1.6 : 0.88;
+  for (let i = 0; i < len; i++) {
+    let l = leftRaw[i] * mult;
+    if (l > 1.0) l = 1.0;
+    else if (l < -1.0) l = -1.0;
+    left[i] = l < 0 ? (l * 32768) | 0 : (l * 32767) | 0;
+  }
+  let right = null;
+  if (channels === 2 && rightRaw) {
+    right = new Int16Array(len);
+    for (let i = 0; i < len; i++) {
+      let r = rightRaw[i] * mult;
+      if (r > 1.0) r = 1.0;
+      else if (r < -1.0) r = -1.0;
+      right[i] = r < 0 ? (r * 32768) | 0 : (r * 32767) | 0;
+    }
+  }
+  const mp3enc = new lamejs.Mp3Encoder(channels, sampleRate, kbps);
+  const chunkSize = 1152;
+  const chunks = [];
+  let lastReport = 0;
+  for (let i = 0; i < len; i += chunkSize) {
+    const lChunk = left.subarray(i, i + chunkSize);
+    let buf;
+    if (channels === 2 && right) {
+      const rChunk = right.subarray(i, i + chunkSize);
+      buf = mp3enc.encodeBuffer(lChunk, rChunk);
+    } else {
+      buf = mp3enc.encodeBuffer(lChunk);
+    }
+    if (buf.length > 0) chunks.push(buf);
+    if (i - lastReport > len / 30) {
+      self.postMessage({ type: 'progress', fileIndex, pass, totalPasses, percent: i / len });
+      lastReport = i;
+    }
+  }
+  const flush = mp3enc.flush();
+  if (flush.length > 0) chunks.push(flush);
+  let totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+  let finalMp3 = new Uint8Array(totalLen);
+  let offset = 0;
+  for (let c of chunks) {
+    finalMp3.set(c, offset);
+    offset += c.length;
+  }
+  self.postMessage({ type: 'done', fileIndex, pass, totalPasses, mp3Buffer: finalMp3.buffer }, [finalMp3.buffer]);
+};
+`;
+
+const workerBlobUrl = URL.createObjectURL(new Blob([workerScript], { type: 'application/javascript' }));
+const workerPool = [];
+for (let i = 0; i < CPU_THREADS; i++) {
+  workerPool.push({ worker: new Worker(workerBlobUrl), busy: false });
+}
+
+// Drag & Drop
+const dropZone = $('dropZone');
+dropZone.onclick = () => $('fileIn').click();
+dropZone.ondragover = e => { e.preventDefault(); dropZone.classList.add('dragover'); };
+dropZone.ondragleave = () => dropZone.classList.remove('dragover');
+dropZone.ondrop = e => { e.preventDefault(); dropZone.classList.remove('dragover'); addFiles(e.dataTransfer.files); };
+$('fileIn').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+
+function addFiles(files) {
+  for (const f of files) {
+    filesList.push({
+      id: Math.random().toString(36).substring(2, 9),
+      file: f,
+      status: 'ready'
+    });
+  }
+  renderList();
+  log(`Добавлено: ${files.length} шт. Всего: ${filesList.length}`);
+}
+
+function removeFile(id) {
+  if (isConverting) return;
+  filesList = filesList.filter(item => item.id !== id);
+  renderList();
+}
+
+$('clearAllBtn').onclick = () => {
+  if (isConverting) return;
+  filesList = [];
+  renderList();
+  log("Список очищен.");
+};
+
+function renderList() {
+  const container = $('fileList');
+  const wrapper = $('fileListWrapper');
+  const btn = $('convertBtn');
+  if (filesList.length === 0) {
+    wrapper.style.display = 'none';
+    btn.disabled = true;
+    btn.innerText = "Начать сжатие";
+    $('progressText').innerText = "Ожидание файлов...";
+    return;
+  }
+  wrapper.style.display = 'block';
+  $('listTitle').innerText = `Выбранные треки (${filesList.length})`;
+  
+  if (!isConverting) {
+    btn.disabled = false;
+    btn.innerText = `Сжать аудио (${filesList.length} шт.)`;
+  }
+
+  container.innerHTML = filesList.map((item, index) => {
+    let badge = '<span class="status-badge status-ready">В очереди</span>';
+    if (item.status === 'processing') badge = '<span class="status-badge status-processing">⚙️ Сжатие</span>';
+    else if (item.status === 'done') badge = '<span class="status-badge status-done">✅ Готово</span>';
+    else if (item.status === 'error') badge = '<span class="status-badge status-error">❌ Ошибка</span>';
+
+    const sizeMb = (item.file.size / 1024 / 1024).toFixed(1);
+    const delDisabled = isConverting ? 'style="display:none;"' : '';
+
+    return `
+      <div class="file-item">
+        <div class="file-info">
+          <span style="color:var(--accent); font-weight:bold;">#${index+1}</span>
+          <span class="file-name" title="${item.file.name}">${item.file.name}</span>
+          <span class="file-size">${sizeMb} MB</span>
+        </div>
+        <div class="file-actions">
+          ${badge}
+          <button class="del-btn" ${delDisabled} onclick="removeFile('${item.id}')" title="Удалить">✕</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function getAudioFormat(kbps) {
+  if (kbps >= 80) return { sampleRate: 44100, channels: 2 };
+  if (kbps >= 40) return { sampleRate: 32000, channels: 2 };
+  if (kbps >= 32) return { sampleRate: 22050, channels: 2 };
+  if (kbps >= 16) return { sampleRate: 16000, channels: 1 };
+  return { sampleRate: 8000, channels: 1 };
+}
+
+function makeDistortionCurve(amount) {
+  const n_samples = 44100;
+  const curve = new Float32Array(n_samples);
+  const deg = Math.PI / 180;
+  for (let i = 0; i < n_samples; ++i) {
+    const x = (i * 2) / n_samples - 1;
+    curve[i] = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x));
+  }
+  return curve;
+}
+
+function applyBitcrush(arr, bits = 4, hold = 4) {
+  const out = new Float32Array(arr.length);
+  const step = Math.pow(0.5, bits - 1);
+  let last = 0;
+  for (let i = 0; i < arr.length; i++) {
+    if (i % hold === 0) {
+      last = Math.round(arr[i] / step) * step;
+    }
+    out[i] = last;
+  }
+  return out;
+}
+
+async function bufferToPCM(audioBuffer, targetSampleRate, targetChannels, fx) {
+  let speed = 1.0;
+  if (fx === 'nightcore') speed = 1.28;
+  else if (fx === 'slowed') speed = 0.82;
+  else if (fx === 'demon') speed = 0.62;
+
+  const duration = audioBuffer.duration / speed;
+  const offline = new OfflineAudioContext(
+    targetChannels, 
+    Math.ceil(duration * targetSampleRate), 
+    targetSampleRate
+  );
+
+  const src = offline.createBufferSource();
+  src.buffer = audioBuffer;
+  src.playbackRate.value = speed;
+  let lastNode = src;
+
+  if (fx === 'bassboost') {
+    const bass = offline.createBiquadFilter();
+    bass.type = 'lowshelf';
+    bass.frequency.value = 130;
+    bass.gain.value = 22;
+    lastNode.connect(bass);
+
+    const shaper = offline.createWaveShaper();
+    shaper.curve = makeDistortionCurve(45);
+    bass.connect(shaper);
+    lastNode = shaper;
+  } 
+  else if (fx === 'underwater') {
+    const lp = offline.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 450;
+    lp.Q.value = 2.5;
+    lastNode.connect(lp);
+    lastNode = lp;
+  } 
+  else if (fx === 'radio') {
+    const hp = offline.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 650;
+    lastNode.connect(hp);
+
+    const lp = offline.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2800;
+    hp.connect(lp);
+    lastNode = lp;
+  }
+
+  lastNode.connect(offline.destination);
+  src.start(0);
+
+  const rendered = await offline.startRendering();
+  let left = rendered.getChannelData(0);
+  let right = targetChannels > 1 ? (rendered.numberOfChannels > 1 ? rendered.getChannelData(1) : left) : null;
+
+  if (fx === 'bitcrush') {
+    left = applyBitcrush(left, 4, 5);
+    if (right) right = applyBitcrush(right, 4, 5);
+  }
+
+  return {
+    leftRaw: new Float32Array(left),
+    rightRaw: right ? new Float32Array(right) : null
+  };
+}
+
+// ==========================================
+// ИСПРАВЛЕННАЯ ОЧИСТКА И ФОРМАТИРОВАНИЕ ИМЕНИ
+// ==========================================
+function sanitizeTitlePart(str) {
+  if (!str) return '';
+  // 1. Полностью удаляем скобки, кавычки, апострофы и восклицательные знаки
+  str = str.replace(/[()'"’‘!`]/g, '');
+  // 2. Запятые и точки внутри названия превращаем в дефис
+  str = str.replace(/[,.]+/g, '-');
+  // 3. Любые " - " или тире внутри названия превращаем в одиночный дефис
+  str = str.replace(/\s*[-–—]+\s*/g, '-');
+  // 4. Пробелы заменяем на дефис
+  str = str.replace(/\s+/g, '-');
+  // 5. Недопустимые спецсимволы заменяем на '_'
+  str = str.replace(/[^a-zA-Zа-яА-ЯёЁ0-9\-_]/g, '_');
+  // 6. Схлопываем множественные дефисы и подчеркивания
+  str = str.replace(/[-_]+/g, match => match.includes('-') ? '-' : '_');
+  // 7. Срезаем висячие дефисы и подчеркивания по краям
+  str = str.replace(/^[-_]+|[-_]+$/g, '');
+  return str;
+}
+
+function sanitizeAuthorPart(str) {
+  if (!str) return '';
+  // Разделяем авторов строго по запятым
+  const rawAuthors = str.split(',');
+  const cleaned = rawAuthors.map(author => {
+    // 1. Удаляем скобки, кавычки, апострофы, '!'
+    let a = author.replace(/[()'"’‘!`]/g, '');
+    // 2. Внутри имени автора тире и дефисы нормализуем
+    a = a.replace(/\s*[-–—]+\s*/g, '-');
+    // 3. Пробелы заменяем на '-'
+    a = a.replace(/\s+/g, '-');
+    // 4. Разрешаем точку только внутри (для инициалов типа Violet A. Foster), остальное в '_'
+    a = a.replace(/[^a-zA-Zа-яА-ЯёЁ0-9\-_\.]/g, '_');
+    // 5. Схлопываем дефисы
+    a = a.replace(/[-_]+/g, match => match.includes('-') ? '-' : '_');
+    // 6. Срезаем висячие дефисы, подчеркивания и точки на конце (убирает 'voidseer.' или ',-Hardx')
+    a = a.replace(/^[-_\.]+|[-_\.]+$/g, '');
+    return a;
+  }).filter(a => a.length > 0);
+
+  return cleaned.join(',');
+}
+
+function formatGmodFilename(rawName) {
+  let rawAuthors = '';
+  let rawTitle = '';
+
+  // Если в файле уже был разделитель '---'
+  if (rawName.includes('---')) {
+    const parts = rawName.split('---');
+    rawAuthors = parts[0];
+    // Все остальные куски объединяем через дефис, чтобы не было второго '---'
+    rawTitle = parts.slice(1).join('-');
+  } else {
+    // Ищем ТОЛЬКО ПЕРВЫЙ разделитель ' - ', ' — ' или ' – '
+    const match = rawName.match(/\s+[-–—]\s+/);
+    if (match) {
+      rawAuthors = rawName.substring(0, match.index).trim();
+      rawTitle = rawName.substring(match.index + match[0].length).trim();
+    } else {
+      rawTitle = rawName.trim();
+    }
+  }
+
+  let authors = sanitizeAuthorPart(rawAuthors);
+  let title = sanitizeTitlePart(rawTitle);
+
+  if (!authors && !title) return 'track';
+  if (!authors) return title;
+  if (!title) return authors;
+  return `${authors}---${title}`;
+}
+
+// ==========================================
+// ДИСПЕТЧЕР СЖАТИЯ
+// ==========================================
+$('convertBtn').onclick = async () => {
+  if (filesList.length === 0 || isConverting) return;
+  isConverting = true;
+  $('convertBtn').disabled = true;
+  $('clearAllBtn').style.opacity = '0.3';
+  $('clearAllBtn').style.cursor = 'not-allowed';
+
+  filesList.forEach(f => f.status = 'ready');
+  renderList();
+
+  const kbps = parseInt($('bitrate').value, 10);
+  const totalPasses = parseInt($('passes').value, 10);
+  const fx = $('fx').value;
+  const shouldFormatName = $('renameFormat').checked;
+  const format = getAudioFormat(kbps);
+
+  // Таблица для подсчета повторов одинаковых имён файлов
+  const usedFilenames = new Map();
+
+  const queue = filesList.map((item, index) => ({ ...item, originalIndex: index }));
+  const totalFiles = queue.length;
+  let finishedCount = 0;
+  const progressMap = new Array(totalFiles).fill(0);
+
+  const updateGlobalProgress = () => {
+    const sum = progressMap.reduce((a, b) => a + b, 0);
+    const totalPercent = Math.min(100, (sum / totalFiles) * 100);
+    $('progress').style.width = totalPercent.toFixed(1) + '%';
+    $('progressText').innerText = `${finishedCount} / ${totalFiles} готово (${totalPercent.toFixed(0)}%)`;
+  };
+
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  log(`🚀 Запуск сжатия...`);
+
+  const processNext = async (workerObj) => {
+    if (queue.length === 0) return;
+    workerObj.busy = true;
+    const task = queue.shift();
+    const currentIdx = task.originalIndex;
+
+    filesList[currentIdx].status = 'processing';
+    renderList();
+
+    try {
+      const arrayBuf = await task.file.arrayBuffer();
+      let currentAudioBuf = await audioCtx.decodeAudioData(arrayBuf);
+
+      const runPass = async (passNumber) => {
+        const currentFx = passNumber === 1 ? fx : 'none';
+        
+        const { leftRaw, rightRaw } = await bufferToPCM(
+          currentAudioBuf, 
+          format.sampleRate, 
+          format.channels,
+          currentFx
+        );
+
+        workerObj.worker.onmessage = async (e) => {
+          const data = e.data;
+          if (data.type === 'progress') {
+            const passPart = (passNumber - 1 + data.percent) / totalPasses;
+            progressMap[currentIdx] = passPart;
+            updateGlobalProgress();
+          } 
+          else if (data.type === 'done') {
+            if (passNumber < totalPasses) {
+              log(`🔄 ${task.file.name}: проход ${passNumber}/${totalPasses}...`);
+              currentAudioBuf = await audioCtx.decodeAudioData(data.mp3Buffer);
+              runPass(passNumber + 1);
+            } else {
+              progressMap[currentIdx] = 1.0;
+              finishedCount++;
+              filesList[currentIdx].status = 'done';
+              renderList();
+              updateGlobalProgress();
+
+              const blob = new Blob([data.mp3Buffer], { type: 'audio/mp3' });
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(blob);
+              
+              // Чистое имя без расширения
+              const originalBaseName = task.file.name.replace(/\.[^/.]+$/, "");
+              let finalBaseName = originalBaseName;
+              
+              if (shouldFormatName) {
+                finalBaseName = formatGmodFilename(finalBaseName);
+              }
+
+              // Проверка на совпадение имён (добавляет _2, _3 и т.д.)
+              const lowerKey = finalBaseName.toLowerCase();
+              if (usedFilenames.has(lowerKey)) {
+                const count = usedFilenames.get(lowerKey) + 1;
+                usedFilenames.set(lowerKey, count);
+                finalBaseName = `${finalBaseName}_${count}`;
+              } else {
+                usedFilenames.set(lowerKey, 1);
+              }
+
+              const safeName = `${finalBaseName}.mp3`;
+              a.download = safeName;
+              a.click();
+
+              const oldMb = (task.file.size / 1024 / 1024).toFixed(1);
+              const newMb = (data.mp3Buffer.byteLength / 1024 / 1024).toFixed(1);
+              log(`✓ [${finishedCount}/${totalFiles}] ${safeName} (${oldMb}M ➔ ${newMb}M)`);
+
+              workerObj.busy = false;
+              if (queue.length > 0) {
+                processNext(workerObj);
+              } else if (finishedCount === totalFiles) {
+                isConverting = false;
+                $('convertBtn').disabled = false;
+                $('convertBtn').innerText = "Сжать снова (Все треки)";
+                $('clearAllBtn').style.opacity = '1';
+                $('clearAllBtn').style.cursor = 'pointer';
+                $('progress').style.width = '100%';
+                renderList();
+                log("🎉 Обработка завершена!");
+              }
+            }
+          }
+        };
+
+        const transferables = [leftRaw.buffer];
+        if (rightRaw) transferables.push(rightRaw.buffer);
+
+        workerObj.worker.postMessage({
+          fileIndex: currentIdx,
+          pass: passNumber,
+          totalPasses,
+          leftRaw,
+          rightRaw,
+          kbps,
+          sampleRate: format.sampleRate,
+          channels: format.channels,
+          isBassBoost: fx === 'bassboost'
+        }, transferables);
+      };
+
+      runPass(1);
+
+    } catch (err) {
+      log(`Ошибка в ${task.file.name}: ${err.message}`);
+      filesList[currentIdx].status = 'error';
+      progressMap[currentIdx] = 1.0;
+      renderList();
+      workerObj.busy = false;
+      if (queue.length > 0) processNext(workerObj);
+    }
+  };
+
+  for (let i = 0; i < workerPool.length; i++) {
+    if (queue.length > 0) processNext(workerPool[i]);
+  }
+};
+</script>
+</body>
+</html>

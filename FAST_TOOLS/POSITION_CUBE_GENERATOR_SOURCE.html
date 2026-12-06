@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Woowzcore Local Position Cube -> Source VTF/VMT Generator</title>
+<style>
+  * { box-sizing: border-box; font-family: Consolas, monospace; }
+  body { background: #121216; color: #e0e0e0; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+  h2 { margin: 0 0 10px 0; color: #7ce38b; }
+  .container { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; max-width: 1200px; width: 100%; }
+  .panel { background: #1c1c22; border: 1px solid #333340; border-radius: 8px; padding: 16px; flex: 1; min-width: 340px; }
+  label { display: block; margin-top: 10px; font-size: 13px; color: #aaa; }
+  select, input[type="text"], input[type="number"] {
+    width: 100%; padding: 8px; margin-top: 4px; background: #101014; color: #fff;
+    border: 1px solid #444; border-radius: 4px;
+  }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+  .row label { margin: 0; flex: 1; }
+  button {
+    margin-top: 16px; width: 100%; padding: 12px; background: #2ea043; color: #fff;
+    border: none; border-radius: 6px; font-size: 15px; font-weight: bold; cursor: pointer;
+  }
+  button:hover { background: #3fb950; }
+  .faces-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+  .face-card { background: #101014; border: 1px solid #333; padding: 8px; border-radius: 4px; text-align: center; font-size: 12px; }
+  .face-card canvas { width: 100%; aspect-ratio: 1/1; image-rendering: pixelated; border: 1px solid #555; margin-top: 4px; }
+  #preview3d { width: 100%; height: 320px; background: #0d0d10; border: 1px solid #333; border-radius: 6px; cursor: grab; }
+  .hint { font-size: 12px; color: #999; margin-top: 10px; line-height: 1.5; background: #141419; padding: 10px; border-radius: 4px; border-left: 3px solid #7ce38b; }
+</style>
+</head>
+<body>
+
+<h2>Куб Локальной Позиции (Woowzcore -> Hammer VTF + VMT)</h2>
+
+<div class="container">
+  <div class="panel">
+    <strong>1. Настройки координат куба</strong>
+
+    <label>Система координат (какая ось сверху):</label>
+    <select id="coordSys">
+      <option value="unity">Unity (Woowzcore): X=Red, Y=Green (Верх), Z=Blue</option>
+      <option value="source">Source Engine: X=Red, Y=Green, Z=Blue (Верх)</option>
+    </select>
+
+    <label>Диапазон локальной позиции:</label>
+    <select id="rangeMode">
+      <option value="0_1">0.0 .. 1.0 (Полный RGB-куб от угла до угла)</option>
+      <option value="m05_05">-0.5 .. +0.5 (Стандартный куб Unity без смещения, центр = 0,0,0)</option>
+    </select>
+
+    <div class="row">
+      <label><input type="checkbox" id="flipX"> Инвертировать X (Red)</label>
+      <label><input type="checkbox" id="flipY"> Инвертировать Y (Green)</label>
+      <label><input type="checkbox" id="flipZ"> Инвертировать Z (Blue)</label>
+    </div>
+
+    <label>Размер текстуры каждой грани (px):</label>
+    <select id="texSize">
+      <option value="64">64x64 (достаточно для плавного градиента)</option>
+      <option value="128" selected>128x128 (рекомендуется)</option>
+      <option value="256">256x256</option>
+    </select>
+
+    <label>Шейдер в .VMT:</label>
+    <select id="shaderType">
+      <option value="UnlitGeneric" selected>UnlitGeneric (светится сам, чистые цвета как в шейдере)</option>
+      <option value="LightmappedGeneric">LightmappedGeneric (реагирует на свет карты)</option>
+    </select>
+
+    <label>Папка материалов в Garry's Mod (без materials/):</label>
+    <input type="text" id="matFolder" value="woowz_map/gm_garrymod_map_by_woowz_map_garry_game/woowzcore/poscube">
+
+    <button id="downloadBtn">Скачать готовый .ZIP (6 .VTF + 6 .VMT + Атлас)</button>
+
+    <div class="hint">
+      <strong>Как наложить в Hammer за 10 секунд:</strong><br>
+      1. Открой Face Edit Sheet (<code>Shift+A</code>).<br>
+      2. Выдели все 6 граней куба, поставь галочку <b>World</b> (Rotation = <code>0</code>) и нажми <b>Fit</b>.<br>
+      3. Назначь на каждую грань свою текстуру по названию:<br>
+      • Верх: <code>pos_top</code> | Низ: <code>pos_bottom</code><br>
+      • Север (верх на виде сверху 2D): <code>pos_north</code> | Юг: <code>pos_south</code><br>
+      • Восток (право на виде сверху 2D): <code>pos_east</code> | Запад: <code>pos_west</code><br>
+      Ничего крутить и подгонять не нужно — все 8 углов сойдутся идеально!
+    </div>
+  </div>
+
+  <div class="panel">
+    <strong>2. 3D-превью куба (покрути мышкой)</strong>
+    <canvas id="preview3d" width="420" height="320"></canvas>
+
+    <strong style="display:block; margin-top:14px;">Развёртка 6 граней (уже под оси World + Fit в Hammer):</strong>
+    <div class="faces-grid">
+      <div class="face-card">pos_top (+Z Верх)<canvas id="c_top" width="64" height="64"></canvas></div>
+      <div class="face-card">pos_bottom (-Z Низ)<canvas id="c_bottom" width="64" height="64"></canvas></div>
+      <div class="face-card">pos_north (+Y Север)<canvas id="c_north" width="64" height="64"></canvas></div>
+      <div class="face-card">pos_south (-Y Юг)<canvas id="c_south" width="64" height="64"></canvas></div>
+      <div class="face-card">pos_east (+X Восток)<canvas id="c_east" width="64" height="64"></canvas></div>
+      <div class="face-card">pos_west (-X Запад)<canvas id="c_west" width="64" height="64"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const FACES = ["top", "bottom", "north", "south", "east", "west"];
+
+// Вычисляет RGB (0..255) для точки куба в координатах Hammer (xh, yh, zh в 0..1)
+function getColorAtHammerPos(xh, yh, zh) {
+  const coordSys = document.getElementById("coordSys").value;
+  const rangeMode = document.getElementById("rangeMode").value;
+  const flipX = document.getElementById("flipX").checked;
+  const flipY = document.getElementById("flipY").checked;
+  const flipZ = document.getElementById("flipZ").checked;
+
+  let rx, gy, bz;
+  if (coordSys === "unity") {
+    // В Unity: X = вправо, Y = вверх (Z в Hammer), Z = вперёд (Y в Hammer)
+    rx = xh;
+    gy = zh;
+    bz = yh;
+  } else {
+    rx = xh;
+    gy = yh;
+    bz = zh;
+  }
+
+  if (flipX) rx = 1.0 - rx;
+  if (flipY) gy = 1.0 - gy;
+  if (flipZ) bz = 1.0 - bz;
+
+  if (rangeMode === "m05_05") {
+    // В Unity стандартный меш куба имеет вершины от -0.5 до +0.5
+    rx = Math.max(0.0, Math.min(1.0, rx - 0.5));
+    gy = Math.max(0.0, Math.min(1.0, gy - 0.5));
+    bz = Math.max(0.0, Math.min(1.0, bz - 0.5));
+  }
+
+  return [
+    Math.round(rx * 255),
+    Math.round(gy * 255),
+    Math.round(bz * 255)
+  ];
+}
+
+// Возвращает (xh, yh, zh) для грани Hammer при World Alignment + Fit (Rotation = 0)
+// В Hammer:
+// Top/Bottom: U = +X (xh = u), V = -Y (yh = 1 - v)
+// North/South: U = +X (xh = u), V = -Z (zh = 1 - v)
+// East/West: U = +Y (yh = u), V = -Z (zh = 1 - v)
+function getHammerPosFromFaceUV(face, u, v) {
+  switch (face) {
+    case "top":    return [u, 1.0 - v, 1.0];
+    case "bottom": return [u, 1.0 - v, 0.0];
+    case "north":  return [u, 1.0, 1.0 - v];
+    case "south":  return [u, 0.0, 1.0 - v];
+    case "east":   return [1.0, u, 1.0 - v];
+    case "west":   return [0.0, u, 1.0 - v];
+  }
+}
+
+function renderFaceToRGBA(face, size) {
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = size > 1 ? y / (size - 1) : 0.5;
+    for (let x = 0; x < size; x++) {
+      const u = size > 1 ? x / (size - 1) : 0.5;
+      const [xh, yh, zh] = getHammerPosFromFaceUV(face, u, v);
+      const [r, g, b] = getColorAtHammerPos(xh, yh, zh);
+      const idx = (y * size + x) * 4;
+      data[idx] = r;
+      data[idx + 1] = g;
+      data[idx + 2] = b;
+      data[idx + 3] = 255;
+    }
+  }
+  return data;
+}
+
+function update2DPreviews() {
+  for (const face of FACES) {
+    const canvas = document.getElementById("c_" + face);
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const rgba = renderFaceToRGBA(face, w);
+    const imgData = new ImageData(new Uint8ClampedArray(rgba.buffer), w, w);
+    ctx.putImageData(imgData, 0, 0);
+  }
+  draw3DPreview();
+}
+
+// --- 3D PREVIEW ---
+let rotYaw = -0.65;
+let rotPitch = 0.45;
+let isDragging = false;
+let lastX = 0, lastY = 0;
+
+const p3d = document.getElementById("preview3d");
+p3d.addEventListener("mousedown", e => { isDragging = true; lastX = e.clientX; lastY = e.clientY; });
+window.addEventListener("mouseup", () => isDragging = false);
+window.addEventListener("mousemove", e => {
+  if (!isDragging) return;
+  rotYaw += (e.clientX - lastX) * 0.01;
+  rotPitch = Math.max(-1.4, Math.min(1.4, rotPitch + (e.clientY - lastY) * 0.01));
+  lastX = e.clientX; lastY = e.clientY;
+  draw3DPreview();
+});
+
+function projectPoint(xh, yh, zh, w, h) {
+  // Центрируем куб вокруг (0,0,0), где Z_hammer — вертикаль
+  let x = xh - 0.5;
+  let y = yh - 0.5;
+  let z = zh - 0.5;
+
+  // Вращение вокруг Z (Yaw)
+  const cy = Math.cos(rotYaw), sy = Math.sin(rotYaw);
+  const x1 = x * cy - y * sy;
+  const y1 = x * sy + y * cy;
+  const z1 = z;
+
+  // Вращение вокруг X (Pitch)
+  const cp = Math.cos(rotPitch), sp = Math.sin(rotPitch);
+  const y2 = y1 * cp - z1 * sp;
+  const z2 = y1 * sp + z1 * cp;
+
+  const dist = 2.6;
+  const scale = 290 / (dist + y2);
+  return [w * 0.5 + x1 * scale, h * 0.5 - z2 * scale, y2];
+}
+
+function draw3DPreview() {
+  const ctx = p3d.getContext("2d");
+  const w = p3d.width, h = p3d.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const N = 10; // Сетка сабдивов для плавной отрисовки граней
+  const quads = [];
+
+  for (const face of FACES) {
+    for (let iy = 0; iy < N; iy++) {
+      const v0 = iy / N, v1 = (iy + 1) / N;
+      for (let ix = 0; ix < N; ix++) {
+        const u0 = ix / N, u1 = (ix + 1) / N;
+        const p00 = getHammerPosFromFaceUV(face, u0, v0);
+        const p10 = getHammerPosFromFaceUV(face, u1, v0);
+        const p11 = getHammerPosFromFaceUV(face, u1, v1);
+        const p01 = getHammerPosFromFaceUV(face, u0, v1);
+
+        const s00 = projectPoint(p00[0], p00[1], p00[2], w, h);
+        const s10 = projectPoint(p10[0], p10[1], p10[2], w, h);
+        const s11 = projectPoint(p11[0], p11[1], p11[2], w, h);
+        const s01 = projectPoint(p01[0], p01[1], p01[2], w, h);
+
+        const pc = getHammerPosFromFaceUV(face, (u0 + u1) * 0.5, (v0 + v1) * 0.5);
+        const [r, g, b] = getColorAtHammerPos(pc[0], pc[1], pc[2]);
+        const depth = (s00[2] + s10[2] + s11[2] + s01[2]) * 0.25;
+
+        quads.push({ s00, s10, s11, s01, color: `rgb(${r},${g},${b})`, depth });
+      }
+    }
+  }
+
+  quads.sort((a, b) => b.depth - a.depth);
+  for (const q of quads) {
+    ctx.fillStyle = q.color;
+    ctx.strokeStyle = q.color;
+    ctx.beginPath();
+    ctx.moveTo(q.s00[0], q.s00[1]);
+    ctx.lineTo(q.s10[0], q.s10[1]);
+    ctx.lineTo(q.s11[0], q.s11[1]);
+    ctx.lineTo(q.s01[0], q.s01[1]);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+// --- СОЗДАНИЕ VTF v7.2 (BGR888 + CLAMP S + CLAMP T + NO MIPMAP) ---
+function createVTF(rgba, width, height) {
+  const headerSize = 80;
+  const pixelBytes = width * height * 3; // RGB888
+  const buf = new ArrayBuffer(headerSize + pixelBytes);
+  const view = new DataView(buf);
+  const out = new Uint8Array(buf);
+
+  // Signature "VTF\0"
+  out[0] = 0x56; out[1] = 0x54; out[2] = 0x46; out[3] = 0x00;
+  view.setUint32(4, 7, true);  // version major 7
+  view.setUint32(8, 2, true);  // version minor 2
+  view.setUint32(12, headerSize, true);
+  view.setUint16(16, width, true);
+  view.setUint16(18, height, true);
+
+  const flags = 0x0100 | 0x0200; // Только NOMIP | NOLOD (без CLAMP, чтобы работали Fit, Shift и Scale!)
+  view.setUint32(20, flags, true);
+  view.setUint16(24, 1, true); // frames = 1
+  view.setUint16(26, 0, true); // firstFrame = 0
+  view.setFloat32(32, 0.5, true);
+  view.setFloat32(36, 0.5, true);
+  view.setFloat32(40, 0.5, true);
+  view.setFloat32(48, 1.0, true); // reflectivity / bumpScale
+  view.setUint32(52, 0, true);    // highResImageFormat = IMAGE_FORMAT_RGBA8888 (0) or RGB888 (2)
+  view.setUint32(52, 2, true);    // 2 = IMAGE_FORMAT_RGB888
+  view.setUint8(56, 1);           // mipmapCount = 1
+  view.setUint32(57, 13, true);   // lowResImageFormat = DXT1 (not used since width/height = 0)
+  view.setUint8(61, 0);           // lowResWidth = 0
+  view.setUint8(62, 0);           // lowResHeight = 0
+  view.setUint16(63, 1, true);    // depth = 1
+
+  let dst = headerSize;
+  for (let i = 0; i < width * height * 4; i += 4) {
+    out[dst++] = rgba[i];
+    out[dst++] = rgba[i + 1];
+    out[dst++] = rgba[i + 2];
+  }
+  return out;
+}
+
+function createVMT(shader, folder, texName) {
+  const cleanFolder = folder.replace(/^\/+|\/+$/g, "");
+  return `"${shader}"
+{
+\t"$basetexture" "${cleanFolder}/${texName}"
+\t"$surfaceprop" "default"
+\t"$nofog" "1"
+}
+`;
+}
+
+// --- МИНИ-УПАКОВЩИК .ZIP БЕЗ ВНЕШНИХ БИБЛИОТЕК ---
+function makeZip(files) {
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[n] = c;
+  }
+  function crc32(u8) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  const enc = new TextEncoder();
+  let localSize = 0, centralSize = 0;
+  const records = files.map(f => {
+    const nameBytes = enc.encode(f.name);
+    const data = typeof f.data === "string" ? enc.encode(f.data) : f.data;
+    const crc = crc32(data);
+    localSize += 30 + nameBytes.length + data.length;
+    centralSize += 46 + nameBytes.length;
+    return { nameBytes, data, crc };
+  });
+
+  const total = localSize + centralSize + 22;
+  const buf = new ArrayBuffer(total);
+  const view = new DataView(buf);
+  const out = new Uint8Array(buf);
+
+  let offset = 0;
+  for (const r of records) {
+    r.offset = offset;
+    view.setUint32(offset, 0x04034b50, true);
+    view.setUint16(offset + 4, 20, true);
+    view.setUint16(offset + 6, 0, true);
+    view.setUint16(offset + 8, 0, true);
+    view.setUint16(offset + 10, 0, true);
+    view.setUint16(offset + 12, 0, true);
+    view.setUint32(offset + 14, r.crc, true);
+    view.setUint32(offset + 18, r.data.length, true);
+    view.setUint32(offset + 22, r.data.length, true);
+    view.setUint16(offset + 26, r.nameBytes.length, true);
+    view.setUint16(offset + 28, 0, true);
+    out.set(r.nameBytes, offset + 30);
+    out.set(r.data, offset + 30 + r.nameBytes.length);
+    offset += 30 + r.nameBytes.length + r.data.length;
+  }
+
+  const centralStart = offset;
+  for (const r of records) {
+    view.setUint32(offset, 0x02014b50, true);
+    view.setUint16(offset + 4, 20, true);
+    view.setUint16(offset + 6, 20, true);
+    view.setUint16(offset + 8, 0, true);
+    view.setUint16(offset + 10, 0, true);
+    view.setUint16(offset + 12, 0, true);
+    view.setUint16(offset + 14, 0, true);
+    view.setUint32(offset + 16, r.crc, true);
+    view.setUint32(offset + 20, r.data.length, true);
+    view.setUint32(offset + 24, r.data.length, true);
+    view.setUint16(offset + 28, r.nameBytes.length, true);
+    view.setUint16(offset + 30, 0, true);
+    view.setUint16(offset + 32, 0, true);
+    view.setUint16(offset + 34, 0, true);
+    view.setUint16(offset + 36, 0, true);
+    view.setUint32(offset + 38, 0, true);
+    view.setUint32(offset + 42, r.offset, true);
+    out.set(r.nameBytes, offset + 46);
+    offset += 46 + r.nameBytes.length;
+  }
+
+  view.setUint32(offset, 0x06054b50, true);
+  view.setUint16(offset + 4, 0, true);
+  view.setUint16(offset + 6, 0, true);
+  view.setUint16(offset + 8, records.length, true);
+  view.setUint16(offset + 10, records.length, true);
+  view.setUint32(offset + 12, centralSize, true);
+  view.setUint32(offset + 16, centralStart, true);
+  view.setUint16(offset + 20, 0, true);
+
+  return new Blob([out], { type: "application/zip" });
+}
+
+document.getElementById("downloadBtn").addEventListener("click", () => {
+  const size = parseInt(document.getElementById("texSize").value, 10);
+  const shader = document.getElementById("shaderType").value;
+  const folder = document.getElementById("matFolder").value.trim();
+
+  const files = [];
+  for (const face of FACES) {
+    const texName = "pos_" + face;
+    const rgba = renderFaceToRGBA(face, size);
+    const vtfBytes = createVTF(rgba, size, size);
+    const vmtText = createVMT(shader, folder, texName);
+    files.push({ name: `${texName}.vtf`, data: vtfBytes });
+    files.push({ name: `${texName}.vmt`, data: vmtText });
+  }
+
+  const blob = makeZip(files);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "woowzcore_poscube_vtf_vmt.zip";
+  a.click();
+});
+
+for (const id of ["coordSys", "rangeMode", "flipX", "flipY", "flipZ", "texSize", "shaderType"]) {
+  document.getElementById(id).addEventListener("change", update2DPreviews);
+}
+
+update2DPreviews();
+</script>
+</body>
+</html>
